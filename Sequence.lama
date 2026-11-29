@@ -1,0 +1,48 @@
+import Random;
+import Array;
+import List;
+import STM;
+import Collection;
+import Fun;
+import Utils;
+
+-- sequence a_n === [a_0, tail_1]
+-- tail_k() === [a_k, tail_{k+1}]
+
+public fun value([x, _]) {
+    x
+}
+public fun tail([_, xs]) {
+    xs
+}
+public fun step([_, xs]) {
+    xs()
+}
+
+public fun stepMb(seq) {
+    oneof ([seq, seq.step])
+}
+
+public fun mkSeq1(x, tail) {
+    [x, tail]
+}
+
+public fun mkSeq(tail) {
+    tail()
+}
+
+public fun idSeq(x) {
+    [x, fun () { idSeq(x) }]
+}
+
+public fun mapSeq(f, seq) {
+    [f (seq.value), fun () { mapSeq(f, seq.step) }]
+}
+
+public fun mapTail(f, [x, tail]) {
+    [x, fun () { mapSeq(f, tail()) }]
+}
+
+public fun zipSequence(xs) { -- [sequence a] -> sequence [a]
+    [mapArray(value, xs), fun () { mapArray(step, xs).zipSequence } ]
+}

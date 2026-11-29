@@ -1,0 +1,93 @@
+import Random;
+import Array;
+import List;
+import STM;
+import Collection;
+import Fun;
+
+public fun oneof (xs) {
+    var k = xs.length;
+    xs [random(k)]
+}
+
+public fun mb (f) {
+    fun (x) {
+        if random(2) == 0 then x else f(x) fi
+    }
+}
+
+public infixl =<> before $ (x, f) {
+  fun () {
+    f (x())
+  }
+}
+
+public fun oneofLazy(xs) {
+    fun () {
+        oneof (xs)
+    }   
+}
+
+public fun pack(x) { [x] }
+
+-- {a -> b} -> {a} -> {b}
+public fun app (fs, xs) {
+    fun inner (fs, xs) {
+        case fs of
+            f : fs_ -> map (f, xs) : inner(fs_, xs)
+            | {} -> {}
+        esac
+    }
+    inner(fs, xs).flatten
+}
+
+-- (a -> {a}) -> {a} -> {{a}} 
+public fun traverse (f, xs) {
+
+    fun cons (x) {
+        fun (l) {
+            x : l
+        }
+    }
+
+    case xs of 
+        x:{} ->  map (fun (x) { {x} }, f (x))
+        | x:xs_ -> map (cons, f (x)) .app (traverse (f, xs_) )
+        | {} -> {}
+    esac
+}
+
+public fun invokeWith (x){
+    fun (f) {
+        f (x)
+    }
+}
+public fun invoke (f){
+    f ()
+}
+
+--- STM --- 
+
+--runs each state in xs independently, accumulates prodeced states with fold function
+public fun forkSt (xs, fold) { 
+    fun (st) {
+        let [states, ys] = map (invokeWith(st), xs).unzip in
+            [states.fold, ys]
+    }
+}
+
+public fun chainSTArray(arr) {
+    chainST (arr.arrayList) => listArray
+}
+
+public fun forkStArray(arr, fold) {
+    forkSt (arr.arrayList, fold) => listArray
+}
+
+-- extracts value from state 
+-- (st -> [st, x]) -> st -> x
+public fun extract (gen) {
+    fun (st) {
+        gen (st) [1]
+    }
+}

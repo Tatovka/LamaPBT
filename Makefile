@@ -3,14 +3,16 @@ SHELL := /bin/bash
 FILES=$(wildcard *.lama)
 ALL=$(sort $(FILES:.lama=.o))
 LAMAC=lamac
-TARGET=SatSolverTests
+TARGET=ARB2
 
 all: $(ALL) target
 
 target: $(TARGET).o
 	$(LAMAC) -I . $(TARGET).lama
 
-SatSolverTests.o: RandomShrinkers.o
+
+Sequence.o: Utils.o
+ARB2.o: Sequence.o
 
 %.o: %.lama
 	$(LAMAC) -I . -c $<

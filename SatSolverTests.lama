@@ -5,6 +5,8 @@ import STM;
 import Collection;
 import Fun;
 import RandomShrinkers;
+import Utils;
+import Sequence;
 
 fun chain (n) {
     fun (l, r) {    
@@ -22,14 +24,25 @@ fun fork (n) {
 
 fun variable (st) {
     var x = st + random(10);
-    [x + 1, leaf(Var(x))]
+    [x + 1, Var(x)]
+}
+
+fun xorNot(x) {
+    case x of Not(y) -> y | _ -> Not(x) esac 
+}
+
+fun dnegShrink(_, [x]) {
+    fun () {
+        var inner = case x of Not(y) -> x | _ -> x.step esac;
+        mapSeq(xorNot, inner)
+    }
 }
 
 fun schemeFunctor (conj, disj) {
     fun (self, dual, n) {
-        if n <= 1 then variable
+        if n <= 1 then variable   => idSeq
         else either ([
-            dual (n - 1)          => pack => construct ( fun ([x]) { Not (x) }, wrapShrink ),
+            dual (n - 1)          => pack => construct ( fun ([x]) { Not (x) }, orderedShrinker(dnegShrink, wrapShrink)),
             conj (n) (self, self) => construct ( fun ([x, y]) { And (x, y) }, treeShrink ),
             disj (n) (self, self) => construct ( fun ([x, y]) { Or (x, y) }, treeShrink )
         ]) fi
@@ -62,6 +75,8 @@ fun evaluate(scheme, ctx) {
 fun pow2 (n) { var r = 1, i; for i := 0, i < n, i := i + 1 do r := r * 2 od; r }
 fun shl (x, n) { x * pow2 (n) }
 fun shr (x, n) { x / pow2 (n) }
+fun max (x, y) { if x > y then x else y fi }
+
 fun runSolver(scheme) {
     fun solver(scheme, m, iter) {
 
@@ -87,9 +102,18 @@ fun runSolver2(scheme) {
     let [m, scheme] = squeezeScheme(scheme) in
     case scheme of Or(x, Not(y)) -> 0 | _ -> solver(scheme, m, 0) esac
 }
-var satGen = extract $ sized2 (schemeFunctor (chain, fork), schemeFunctor (fork, chain))(10);
+-- var satGen = extract $ sized2 (schemeFunctor (chain, fork), schemeFunctor (fork, chain))(10);
+-- var sat = satGen(0);
+
+-- -- printf("sat src %s\nsat shrinked %s\n", sat.value.string, sat.step().value.string);
+-- runTests(fun () { [satGen(0), 1] }, runSolver2, 10)
+
+
+
+var scheme = extract $ sized ( fun sch(f, n) {
+    if n <= 1 then returnST $ Var(random(10))
+    else either (sch(f, n) => fun (x) { Not (x) })fi
+}) (10);
 var sat = satGen(0);
 
-printf("sat src %s\nsat shrinked %s\n", sat.value.string, sat.shrink().value.string);
-runTests(fun () { [satGen(0), 1] }, runSolver2, 10)
-
+-- printf("sat src %s\nsat shrinked %s\n", sat.value.string, sat.step().value.string);

@@ -1,0 +1,7 @@
+fun y() {
+    var a = 12;
+    fun (b) {
+        [a, 34]
+    }
+}
+printf("%d", y().length)
