@@ -1,0 +1,373 @@
+import Random;
+import Fun;
+import Array;
+import Ref;
+import STM;
+
+
+-- STM
+-- GenState(максимальный размер, нижняя граница, верхняя граница, бюджет рекурсивных типов)
+-- границы включительно
+fun defaultState () {
+  GenState (5, 0, 49, 20)
+}
+
+
+
+
+-- Primitive generators:
+-- integer:
+fun int (st) {
+  case st of
+    GenState (_, lo, hi, _) -> [st, lo + random (hi - lo + 1)]
+  esac
+}
+
+-- string:
+fun stri (st) {
+  case st of
+    GenState (maxSize, _, _, _) -> [st, randomString (random (maxSize + 1))]
+  esac
+}
+
+-- Parameterized generators:
+-- arrays of "elem":
+fun arr (elem) {
+  fun (st) {
+    -- initArray (random (5)+1, fun (_) {elem ()})
+
+    case st of GenState (maxSize, _, _, _) ->
+        var result = makeArray (random (maxSize + 1)), currentState = st;
+
+        for var i = 0;, i < result.length, i := i + 1 do
+          case elem (currentState) of
+            [nextState, value] ->
+              result[i] := value;
+              currentState := nextState
+          esac
+        od;
+
+        [currentState, result]
+    esac
+  }
+}
+
+-- lists of "elem":
+fun list(elem){
+  (*
+  fun () {
+    if random(2) == 1
+    then {}
+    else elem () : list (elem) ()
+    fi
+  }
+  *)
+  fun (st) {
+    fun build (remaining, currentState) {
+      if remaining == 0 then
+        [currentState, {}]
+      elif random (2) == 1 then
+        [currentState, {}]
+      else
+        case elem (currentState) of
+          [nextState, value] ->
+            case build (remaining - 1, nextState) of
+              [finalState, tail] ->
+                [finalState, value : tail]
+            esac
+        esac
+      fi
+    }
+
+    case st of
+      GenState (maxSize, _, _, _) ->
+        build (maxSize, st)
+    esac
+  }
+}
+
+fun recGenerator (terminalCases, recursiveCases) {
+  if terminalCases.length == 0 then
+    failure ("Rec: terminal alternatives must not be empty\n")
+  else
+    var terminalGens = mapArray (lift, terminalCases),
+        recursiveGens = mapArray (lift, recursiveCases);
+
+    fun (st) {
+      case st of
+        GenState (maxSize, lo, hi, budget) ->
+          if budget < 0 then
+            failure ("Rec: negative budget\n")
+          else
+            var count = terminalGens.length + (if budget == 0 then 0 else recursiveGens.length fi),
+                index = random (count);
+
+            if index < terminalGens.length then
+              terminalGens[index] (st)
+            else
+              recursiveGens[index - terminalGens.length] (
+                GenState (maxSize, lo, hi, budget - 1)
+              )
+            fi
+          fi
+      esac
+    }
+  fi
+}
+
+-- Tricky part: a function which lifts a non-generator
+-- value into a generator
+
+fun lift (proto) {
+
+  -- This function lifts an array of
+  -- values into an array of generators.
+  -- It can be applied to S-expressions,
+  -- arrays, or closures. Since in closures
+  -- 0th element correspond to the entry
+  -- point, we need to pass a starting
+  -- index explicitly
+  fun liftA (proto, start) {
+    -- Making a shallow copy of the array 
+    let lifted = clone (proto) in    
+    for var i=start;, i<proto.length, i:=i+1 do
+      -- Lifting each element of the array
+      -- and putting lifted value in its place
+      lifted[i] := lift (proto[i]) 
+    od;
+    lifted
+  }
+
+  -- Main case analysis
+  case proto of
+  -- в случае передачи готового генератора
+  Ready (g) -> g
+
+  -- We lift every element of closure
+  -- into a generator
+  |  #fun -> liftA (proto, 1)
+
+  -- We treat an array of values as
+  -- variant generator from which
+  -- we should choose one. We lift
+  -- the array into an array of generators
+  -- and randomly run one
+  | #array -> 
+          if proto.length == 0 then
+            failure ("lift: empty array of choices\n")
+          else
+            let lifted = liftA (proto, 0) in
+            fun (st) {
+              lifted[random (lifted.length)](st)
+            }
+          fi
+
+  | Sized (limit, inner) ->
+    withSize (limit, lift (inner))
+
+  | Range (lo, hi, inner) ->
+    withRange (lo, hi, lift (inner))
+
+
+
+  | Rec (terminalCases, recursiveCases) ->
+    recGenerator (terminalCases, recursiveCases)
+
+  | RecBudget (limit, inner) ->
+    withRecBudget (limit, lift (inner))	      
+
+
+
+
+  -- We treat S-expression as a generator of
+  -- S-expression. Thus we lift all its
+  -- arguments into generators and
+  -- return a generator which calls
+  -- all these generators in order to
+  -- construct corresponding value
+  | #sexp  -> 
+        let lifted = liftA (proto, 0) in
+        fun (st) {
+          (*
+	        let s = clone (lifted) in
+	        for var i=0;, i<s.length, i:=i+1 do
+	          s[i] := s[i]() 
+	        od;
+	        s
+          *)
+
+          var result = clone (lifted), currentState = st;
+          var s = clone(lifted);
+          for var i = 0;, i < result.length, i := i + 1 do
+            case s[i] (currentState) of
+              [nextState, value] ->
+                result[i] := value;
+                currentState := nextState
+            esac
+          od;
+
+          [currentState, result]
+	      }
+
+  -- фиксит первую проблему из Troubleshooting
+  | #str -> fun (st) {
+              [st, clone (proto)]
+            }
+  
+
+  -- We convert all other values into a
+  -- constant generator
+  | _ -> returnST (proto)
+	     
+  esac
+}
+
+-- This is just a helper function to
+-- run a generator and print generated
+-- value
+fun test (g) {
+  case g (defaultState()) of
+    [_, value] -> printf ("%s\n", value.string)
+  esac
+}
+
+
+fun withSize (limit, gen) {
+  if limit < 0 then
+    failure ("size must be non-negative\n")
+  else
+    fun (st) {
+      case st of
+        GenState (oldSize, lo, hi, budget) ->
+          case gen (GenState (limit, lo, hi, budget)) of
+            [GenState (_, nextLo, nextHi, nextBudget), value] -> [GenState (oldSize, nextLo, nextHi, nextBudget), value]
+          esac
+      esac
+    }
+  fi
+}
+
+fun withRange (lo, hi, gen) {
+  if lo > hi then
+    failure ("range: left bound can't be bigger then the right one\n")
+  else
+    fun (st) {
+      case st of
+        GenState (maxSize, oldLo, oldHi, budget) ->
+          case gen (GenState (maxSize, lo, hi, budget)) of
+            [GenState (nextSize, _, _, nextBudget), value] -> [GenState (nextSize, oldLo, oldHi, nextBudget), value]
+          esac
+      esac
+    }
+  fi
+}
+
+fun withRecBudget (limit, gen) {
+  if limit < 0 then
+    failure ("RecBudget: limit must be non-negative\n")
+  else
+    fun (st) {
+      case st of
+        GenState (maxSize, lo, hi, outerBudget) ->
+          var allowed = if limit < outerBudget
+                        then limit
+                        else outerBudget
+                        fi;
+
+          case gen (GenState (maxSize, lo, hi, allowed)) of
+            [GenState (nextSize, nextLo, nextHi, remaining), value] ->
+              var spent = allowed - remaining;
+
+              [GenState (nextSize, nextLo, nextHi, outerBudget - spent),
+               value]
+          esac
+      esac
+    }
+  fi
+}
+
+
+
+fun any (st) {
+  (lift $ Rec (
+    [Var (int), True, False],
+    [
+      Conj (any, any),
+      Disj (any, any),
+      Neg (any)
+    ]
+  )) (st)
+}
+
+fun tau (st) {
+  (lift $ Rec (
+    [True],
+    [
+      Neg (unsat),
+      Conj (tau, tau),
+      Disj (tau, any),
+      Disj (any, tau)
+    ]
+  )) (st)
+}
+
+fun unsat (st) {
+  (lift $ Rec (
+    [False],
+    [
+      Neg (tau),
+      Conj (any, unsat),
+      Conj (unsat, any),
+      Disj (unsat, unsat)
+    ]
+  )) (st)
+}
+
+fun tree (st) {
+  (lift $ Rec (
+    [Leaf (int)],
+    [Node (tree, tree)]
+  )) (st)
+}
+
+(
+  var g0 = lift (RecBudget (0, Ready (tree))),
+      g1 = lift (RecBudget (1, Ready (tree))),
+      g3 = lift (RecBudget (3, Ready (tree)));
+
+  printf ("Tree, budget 0: %s\n",
+          g0 (defaultState()).string);
+
+  printf ("Tree, budget 1: %s\n",
+          g1 (defaultState()).string);
+
+  printf ("Tree, budget 3: %s\n",
+          g3 (defaultState()).string)
+);
+
+
+(
+  var g = lift (RecBudget (5, Ready (tree)));
+  var result = g (defaultState());
+
+  printf ("%s\n", result.string)
+);
+
+
+(
+  var unsatGen = lift (RecBudget (5, Ready (unsat))),
+      tauGen = lift (RecBudget (5, Ready (tau)));
+
+  printf ("\nFormula generation, budget per formula: 5\n");
+
+  for var i = 0;, i < 100, i := i + 1 do
+    printf ("\nPair %d\n", i + 1);
+
+    printf ("Unsat: ");
+    test (unsatGen);
+
+    printf ("Tautology: ");
+    test (tauGen)
+  od
+)
+
