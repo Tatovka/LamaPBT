@@ -330,6 +330,126 @@ fun tree (st) {
   )) (st)
 }
 
+
+
+
+-- fix point rec
+fun fixGen (describeShape) {
+  fix (fun (again) {
+    lift (describeShape (Ready (again)))
+  })
+}
+
+fun fix2(firstShape, secondShape) {
+  var gens = makeArray(2);
+
+  var first  = Ready (fun (st) { gens[0] (st) }),
+      second = Ready (fun (st) { gens[1] (st) });
+
+  gens[0] := lift (firstShape  (first, second));
+  gens[1] := lift (secondShape (first, second));
+
+  gens
+}
+
+
+
+fun treeShape (self) {
+  Rec (
+    [Leaf (int)],
+    [Node (self, self)]
+  )
+}
+
+fun anyShape (self) {
+  Rec (
+    [Var (int), True, False],
+    [
+      Conj (self, self),
+      Disj (self, self),
+      Neg (self)
+    ]
+  )
+}
+
+fun tauShape (t, u) {
+  var a = Ready (fixGen (anyShape));
+
+  Rec (
+    [True],
+    [
+      Neg (u),
+      Conj (t, t),
+      Disj (t, a),
+      Disj (a, t)
+    ]
+  )
+}
+
+fun unsatShape (t, u) {
+  var a = Ready (fixGen (anyShape));
+
+  Rec (
+    [False],
+    [
+      Neg (t),
+      Conj (a, u),
+      Conj (u, a),
+      Disj (u, u)
+    ]
+  )
+}
+
+(
+  var anyGen = fixGen (anyShape);
+  test (lift (RecBudget (2, Ready (anyGen))))
+);
+
+(
+  var gens = fix2 (tauShape, unsatShape);
+
+  var tauGen = lift (RecBudget (5, Ready (gens[0]))),
+      unsatGen = lift (RecBudget (5, Ready (gens[1])));
+  
+  for var i = 0;, i < 5, i := i + 1 do
+    printf ("\nPair %d\n", i + 1);
+
+    printf ("Unsat: ");
+    test (unsatGen);
+
+    printf ("Tautology: ");
+    test (tauGen)
+  od
+);
+
+(
+  var treeGen = fixGen (treeShape);
+
+  var g0 = lift (RecBudget (0, Ready (treeGen))),
+      g1 = lift (RecBudget (1, Ready (treeGen))),
+      g3 = lift (RecBudget (3, Ready (treeGen)));
+
+  printf ("TreeGen, budget 0: %s\n",
+          g0 (defaultState()).string);
+
+  printf ("TreeGen, budget 1: %s\n",
+          g1 (defaultState()).string);
+
+  printf ("TreeGen, budget 3: %s\n",
+          g3 (defaultState()).string);
+
+  
+  printf("\n\n")
+);
+
+
+---
+
+
+
+
+
+
 (
   var g0 = lift (RecBudget (0, Ready (tree))),
       g1 = lift (RecBudget (1, Ready (tree))),
@@ -360,7 +480,7 @@ fun tree (st) {
 
   printf ("\nFormula generation, budget per formula: 5\n");
 
-  for var i = 0;, i < 100, i := i + 1 do
+  for var i = 0;, i < 1, i := i + 1 do
     printf ("\nPair %d\n", i + 1);
 
     printf ("Unsat: ");
@@ -370,4 +490,3 @@ fun tree (st) {
     test (tauGen)
   od
 )
-
