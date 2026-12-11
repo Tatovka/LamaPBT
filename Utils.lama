@@ -66,6 +66,38 @@ public fun invoke (f){
     f ()
 }
 
+public fun mapCollection(f, s) {
+  let mapped = clone (s) in  
+    for var i=0;, i<s.length, i:=i+1 do
+      mapped[i] := f(s[i])
+    od;
+    mapped
+}
+
+public fun concatArrays(l, r) {
+  initArray(
+    l.length + r.length, 
+    fun (i) { if i < l.length then l[i] else r[i - l.length] fi }
+  )
+}
+
+public fun foldlArray1 (f, a) {
+  var i = 1, acc' = a[0];
+  
+  for skip, i < a.length, i := i+1 do
+    acc' := f (acc', a[i])
+  od;
+
+  acc'
+}
+
+public fun getOr (m, k, d) {
+    case findMap(m, k) of 
+    None -> d
+    | Some(x) -> x
+    esac
+}
+
 --- STM --- 
 
 --runs each state in xs independently, accumulates prodeced states with fold function
@@ -76,13 +108,31 @@ public fun forkSt (xs, fold) {
     }
 }
 
-public fun chainSTArray(arr) {
-    chainST (arr.arrayList) => listArray
+public fun chainSTArray(xs) {
+  fun (st) {
+    let ys = mapCollection (fun (x) { let [st2, y] = x(st) in st := st2; y}, xs) in
+      [st, ys]
+  }
 }
 
 public fun forkStArray(arr, fold) {
     forkSt (arr.arrayList, fold) => listArray
 }
+
+
+public fun put (gen, k, v) {
+    fun (st) {
+        let st' = addMap(st, k, v) in
+        gen (st) 
+    }
+}
+
+--maps state
+public fun withSt(gen, f) {
+  fun (st) {
+    [f (st), gen]
+  }
+} 
 
 -- extracts value from state 
 -- (st -> [st, x]) -> st -> x
