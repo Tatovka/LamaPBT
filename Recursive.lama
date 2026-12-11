@@ -1,0 +1,370 @@
+import Random;
+import Fun;
+import Array;
+import List;
+import Ref;
+import STM;
+import Collection;
+
+public fun extract (gen) {
+    fun (st) {
+        gen (st) [1]
+    }
+}
+
+public fun foldlArray1 (f, a) {
+  var i = 1, acc' = a[0];
+  
+  for skip, i < a.length, i := i+1 do
+    acc' := f (acc', a[i])
+  od;
+
+  acc'
+}
+
+public fun max(x, y) {
+  if x >= y then x else y fi
+}
+
+public fun oneof (xs) {
+    var k = xs.length;
+    xs [random(k)]
+}
+
+public fun put (gen, k, v) {
+    fun (st) {
+        let st' = addMap(st, k, v) in
+        gen (st) 
+    }
+}
+
+public fun getOr (m, k, d) {
+    case findMap(m, k) of 
+    None -> d
+    | Some(x) -> x
+    esac
+}
+
+fun mapCollection(f, s) {
+  let mapped = clone (s) in  
+    for var i=0;, i<s.length, i:=i+1 do
+      mapped[i] := f(s[i])
+    od;
+    mapped
+}
+
+fun chainSTArray(xs) {
+  fun (st) {
+    let ys = mapCollection (fun (x) { let [st2, y] = x(st) in st := st2; y}, xs) in
+      [st, ys]
+  }
+}
+
+fun extractEither (v) {
+  case v of
+    Either(xs) -> xs
+    | _ -> [v]
+  esac
+}
+
+fun concatArrays(l, r) {
+  initArray(
+    l.length + r.length, 
+    fun (i) { if i < l.length then l[i] else r[i - l.length] fi }
+  )
+}
+
+public infixl ?? after : (a, b) {
+  var l = extractEither (a);
+  var r = extractEither (b);
+  Either (concatArrays (l, r))
+}
+
+-- Generator of values of shape S is a
+-- state monadic computation of "type" M -> [M, S]
+-- where M is a map from key to a state data
+
+-- Primitive generators:
+-- integer:
+fun int (st) {
+  [st, random (50)]
+}
+
+-- string:
+fun stri (st) {
+  [st, randomString (5)]
+}
+
+-- Parameterized generators:
+
+-- lists of "elem":
+fun list(elem){
+  fun (st) {[
+      st,
+      if random(2) == 1
+      then {}
+      else elem : list (elem)
+      fi
+  ]}
+}
+
+-- arrays of "elem":
+fun arr (elem) {
+  fun (st) {
+    [st, initArray(random (5) + 1, fun (_) { elem })]
+  }
+}
+
+
+fun recursive(f, leaf) {
+  fun (n) {
+    if n == 0 then leaf
+    else 
+      fun (st) {
+          f (recursive(f, leaf), n) (st)
+      }
+    fi
+  }
+}
+
+-- Tricky part: a function which lifts a non-generator
+-- value into a generator
+
+fun lift (proto) {
+
+  -- This function lifts an array of
+  -- values into an array of generators.
+  -- It can be applied to S-expressions,
+  -- arrays, or closures. Since in closures
+  -- 0th element correspond to the entry
+  -- point, we need to pass a starting
+  -- index explicitly
+  fun liftA (proto, start) {
+    -- Making a shallow copy of the array 
+    let lifted = clone (proto) in    
+    for var i=start;, i<proto.length, i:=i+1 do
+      -- Lifting each element of the array
+      -- and putting lifted value in its place
+      lifted[i] := lift (proto[i]) 
+    od;
+    lifted
+  }
+
+  -- Main case analysis
+  case proto of
+  -- We lift every element of closure
+  -- into a generator
+    -- #fun -> liftA (proto, 1) |
+    #fun -> fun (st) { 
+      let [st', x] = proto(st) in
+        lift (x) (st') 
+    }
+  
+    | Pure (f) -> returnST $ f
+    -- Either generator samples randomly from one the generators in xs array
+    | Either (xs) -> let lifted = liftA (xs, 0) in
+      fun (st) {
+        lifted[random (lifted.length)](st)
+      }
+    | Fork (xs, f) -> let lifted = liftA (xs, 0) in
+      fun (st) {
+        let ys = mapCollection(fun (x) { x (st) }, lifted) in
+          [foldlArray1(f, mapArray(fun (x) { x[0] }, ys)), mapCollection(fun (x) { x[1] }, ys)]
+      }
+      
+  -- We treat an array of values as
+  -- a generator from which
+  -- we should sample their algebraic multiplication. We lift
+  -- the array into an array of generators
+  -- and chain them
+    | #array -> let lifted = liftA (proto, 0) in chainSTArray(lifted)
+  -- We treat S-expression as a generator of
+  -- S-expression. Thus we lift all its
+  -- arguments into generators and
+  -- return a generator which calls
+  -- all these generators in order to
+  -- construct corresponding value
+    | #sexp  -> let lifted = liftA (proto, 0) in
+      fun (st) {    
+        let s = clone (lifted) in
+        let arrST = initArray(s.length, fun (i) { s[i] }).arrayList.chainST => listArray in 
+        let arr = arrST(st) in
+        for var i=0;, i<s.length, i:=i+1 do
+          s[i] := arr[1][i] 
+        od;
+        [arr[0], s]
+      }
+
+  -- We convert all other values into a
+  -- constant generator
+    | _ -> returnST $ proto
+	     
+  esac
+}
+
+--counts recursive references in the constructor description
+fun recCount (s) {
+  fun recCountArray (xs) {
+    foldlArray (fun (a, f) { a + recCount (f) }, 0, xs)
+  }
+  case s of
+    R (_)   -> 1
+  | Either (xs) -> foldlArray1(max, mapArray(recCount, xs))
+  | #array -> recCountArray (s)
+  | #sexp  -> recCountArray (s)
+  | _       -> 0
+  esac
+}
+
+fun recEval (s, run, fs) {
+  
+    fun recEvalArray (proto) {
+      let evaluated = mapCollection(fun (x) { recEval(x, run, fs) }, proto) in  
+        chainSTArray(evaluated)
+    }
+
+    case s of
+      R (i) -> fun (n:ns) { [ns, run(fs[i], n)] }
+    | Either (xs) -> recEvalArray(xs) => fun (xs) { Either (xs) }
+    | #array -> recEvalArray(s)
+    | #sexp  -> recEvalArray(s)
+    | _      -> returnST $ s
+    esac
+}
+
+
+fun liftRec(fs) { -- -> fun (n) -> constr
+  fun run (f, n) {
+    case f of 
+      Either(inner) -> 
+        var ks = initArray(inner.length, fun (i) { [i, recCount(inner[i])] });
+        var possible = filter(fun ([i, k]) { k < n }, ks.arrayList).listArray;
+        let [idx, k] = oneof(possible) in recEval (inner[idx], run, fs) ((n - 1).split(k).arrayList)[1]
+      | _ -> recEval (f, run, fs) (initArray(recCount(f), fun (_) {n}).arrayList)[1]
+    esac
+  }
+  
+  fun (n) {
+    fun (st) {
+      lift (run (fs[0], n)) $ st
+    }
+  }
+}
+
+fun with(gen, f) {
+  fun (st) {
+    [f (st), gen]
+  }
+} 
+
+fun filtered (gen, p) {
+  fun (st) {
+    var v;
+    var stRes;
+    let [st', x] = gen(st) in
+    v := x;
+    stRes = st';
+    while 1 - p(v) do
+      let [st', x] = gen(st) in
+      v := x;
+      stRes = st'
+    od;
+    [stRes, v]
+  }
+}
+
+fun forkedWith(s, f) {
+  Fork(s, f)
+}
+
+-- This is just a helper function to
+-- run a generator and print generated
+-- value
+fun test (g) {
+  printf ("%s\n", g(0)[1].string)
+}
+
+fun testN (g, n) {
+  var i = 0;
+  for i := 0, i < n, i := i + 1 do
+    let [st, v] = g(0) in  
+    printf ("%d res: %s final state: %s\n", i, v.string, st.string)
+  od
+}
+
+-----------------------------------------
+-- The tests.
+-----------------------------------------
+
+var testn = 1;
+var shouldTest = 0;
+if shouldTest then
+-- Constants generate themselves:
+testN (lift $ "a", testn);
+testN (lift $ 5, testn);
+testN (lift $ 'v', testn);
+
+testN (lift $ [1, 2, 3], testn);
+testN (lift $ 1 ?? 2 ?? 3, testn);
+
+-- Arrays of course can be heterogeneous:
+testN (lift $ [1, "abc", 'a'], testn);
+testN (lift $ 1 ?? "abc" ?? 'a', testn);
+
+-- Primitive generators work as intended:
+test (lift $ int);
+test (lift $ stri);
+
+-- Array generator as well:
+-- array of constants:
+-- test (lift $ arr ("abc"));
+
+-- array of random integers (or strings):
+testN (lift $ arr (int), testn);
+test (lift $ arr (stri));
+
+-- S-expression generators:
+-- just a constant..
+test (lift $ A ("abc"));
+
+-- .. or parameterized:
+test (lift $ A (int));
+
+-- Since lists just S-expressions
+-- under the hood this all
+-- works with lists as well:
+test (lift $ {1, 2, 3});
+test (lift $ {int, stri, "abc"});
+
+-- and don't forget a dedicated
+-- list generator
+testN (lift $ "abc":list(int), testn);
+
+-- Combining various generators:
+testN (lift $ [int, A(stri, int), arr(int)], testn);
+testN (lift $ int ?? A(stri, int) ?? arr(int), testn)
+fi;
+
+
+( --recursive generator of satisfyable boolean formulae
+    fun fresh (st) { let x = random(2) + st + 1 in [x, x] }
+
+    -- Sat: Conj — раздельные переменные (chain, по умолчанию), Disj — общие (fork)
+    -- NotTauto — наоборот
+    var schemeGrammar = [
+        Var (fresh) ?? Neg (R (1)) ?? Conj (R (0), R (0)) ?? Disj (R (0), R (2)).forkedWith(max),    -- 0: Sat
+        Var (fresh) ?? Neg (R (0)) ?? Conj (R (1), R (2)).forkedWith(max) ?? Disj (R (1), R (1)),     -- 1: NotTauto
+        Var (fresh) ?? Neg (R (2)) ?? Conj (R (2), R (2)).forkedWith(max) ?? (Disj (R (2), R (2))).forkedWith(max) -- 2: Arbitary
+    ];
+
+    var gen = liftRec $ schemeGrammar;
+    testN(gen(3), 3);
+    testN(gen(10), 3)
+);
+
+(
+  var even = filtered (int, fun (x) { x % 2 == 0 });
+  var odd = even => fun (x) { x + 1 };
+  testN (lift $ [even, even, odd], 0)
+)
+
