@@ -16,6 +16,12 @@ public fun mb (f) {
     }
 }
 
+
+public fun max(x, y) {
+  if x >= y then x else y fi
+}
+
+
 public infixl =<> before $ (x, f) {
   fun () {
     f (x())
