@@ -5,59 +5,10 @@ import List;
 import Ref;
 import STM;
 import Collection;
+import Utils;
 
-public fun extract (gen) {
-    fun (st) {
-        gen (st) [1]
-    }
-}
-
-public fun foldlArray1 (f, a) {
-  var i = 1, acc' = a[0];
-  
-  for skip, i < a.length, i := i+1 do
-    acc' := f (acc', a[i])
-  od;
-
-  acc'
-}
-
-public fun max(x, y) {
+fun max(x, y) {
   if x >= y then x else y fi
-}
-
-public fun oneof (xs) {
-    var k = xs.length;
-    xs [random(k)]
-}
-
-public fun put (gen, k, v) {
-    fun (st) {
-        let st' = addMap(st, k, v) in
-        gen (st) 
-    }
-}
-
-public fun getOr (m, k, d) {
-    case findMap(m, k) of 
-    None -> d
-    | Some(x) -> x
-    esac
-}
-
-fun mapCollection(f, s) {
-  let mapped = clone (s) in  
-    for var i=0;, i<s.length, i:=i+1 do
-      mapped[i] := f(s[i])
-    od;
-    mapped
-}
-
-fun chainSTArray(xs) {
-  fun (st) {
-    let ys = mapCollection (fun (x) { let [st2, y] = x(st) in st := st2; y}, xs) in
-      [st, ys]
-  }
 }
 
 fun extractEither (v) {
@@ -65,13 +16,6 @@ fun extractEither (v) {
     Either(xs) -> xs
     | _ -> [v]
   esac
-}
-
-fun concatArrays(l, r) {
-  initArray(
-    l.length + r.length, 
-    fun (i) { if i < l.length then l[i] else r[i - l.length] fi }
-  )
 }
 
 public infixl ?? after : (a, b) {
@@ -98,7 +42,7 @@ fun stri (st) {
 -- Parameterized generators:
 
 -- lists of "elem":
-fun list(elem){
+fun list (elem){
   fun (st) {[
       st,
       if random(2) == 1
@@ -115,16 +59,38 @@ fun arr (elem) {
   }
 }
 
-
-fun recursive(f, leaf) {
+--simple recursive generator, user must pass size of subtrees manually
+fun recursive (f, leaf) {
   fun (n) {
     if n == 0 then leaf
     else 
       fun (st) {
-          f (recursive(f, leaf), n) (st)
+          f (recursive (f, leaf), n) (st)
       }
     fi
   }
+}
+
+fun filtered (gen, p) {
+  fun (st) {
+    var v;
+    var stRes;
+    let [st', x] = gen(st) in
+    v := x;
+    stRes = st';
+    while 1 - p(v) do
+      let [st', x] = gen(st) in
+      v := x;
+      stRes = st'
+    od;
+    [stRes, v]
+  }
+}
+
+--use fork startegy for this array or S-expr, 
+--this means each inner element is evaluated independently and then all states are combined by foldl1 using f
+fun forkedWith(s, f) {
+  Fork(s, f)
 }
 
 -- Tricky part: a function which lifts a non-generator
@@ -202,6 +168,9 @@ fun lift (proto) {
   esac
 }
 
+--recursive generators, user provides description of n constructors,
+--depth resource is automatically controlled while generation by counting recursive references in each constructor
+
 --counts recursive references in the constructor description
 fun recCount (s) {
   fun recCountArray (xs) {
@@ -249,32 +218,6 @@ fun liftRec(fs) { -- -> fun (n) -> constr
       lift (run (fs[0], n)) $ st
     }
   }
-}
-
-fun with(gen, f) {
-  fun (st) {
-    [f (st), gen]
-  }
-} 
-
-fun filtered (gen, p) {
-  fun (st) {
-    var v;
-    var stRes;
-    let [st', x] = gen(st) in
-    v := x;
-    stRes = st';
-    while 1 - p(v) do
-      let [st', x] = gen(st) in
-      v := x;
-      stRes = st'
-    od;
-    [stRes, v]
-  }
-}
-
-fun forkedWith(s, f) {
-  Fork(s, f)
 }
 
 -- This is just a helper function to
@@ -346,11 +289,11 @@ testN (lift $ int ?? A(stri, int) ?? arr(int), testn)
 fi;
 
 
-( --recursive generator of satisfyable boolean formulae
+( --recursive generator of satisfyable boolean formulas
     fun fresh (st) { let x = random(2) + st + 1 in [x, x] }
 
-    -- Sat: Conj — раздельные переменные (chain, по умолчанию), Disj — общие (fork)
-    -- NotTauto — наоборот
+    -- Sat: in Conj constructor children's variable sets does not intersect, in Disj they may intersect (so it uses fork strategy)
+    -- NotTauto — the other way around.
     var schemeGrammar = [
         Var (fresh) ?? Neg (R (1)) ?? Conj (R (0), R (0)) ?? Disj (R (0), R (2)).forkedWith(max),    -- 0: Sat
         Var (fresh) ?? Neg (R (0)) ?? Conj (R (1), R (2)).forkedWith(max) ?? Disj (R (1), R (1)),     -- 1: NotTauto

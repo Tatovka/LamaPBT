@@ -3,16 +3,16 @@ SHELL := /bin/bash
 FILES=$(wildcard *.lama)
 ALL=$(sort $(FILES:.lama=.o))
 LAMAC=lamac
-TARGET=ARB2
+TARGET=Recursive
 
 all: $(ALL) target
 
-target: $(TARGET).o
+target: $(TARGET).o Utils.o
 	$(LAMAC) -I . $(TARGET).lama
 
 
 Sequence.o: Utils.o
-ARB2.o: Sequence.o
+Recursive.o: Sequence.o
 
 %.o: %.lama
 	$(LAMAC) -I . -c $<
