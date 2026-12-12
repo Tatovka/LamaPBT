@@ -15,6 +15,14 @@ Arb_Atributes.o: GenState.o
 Examples.o: Arb_Atributes.o
 Tests.o: Examples.o
 
+.PHONY: demo
+demo: Demo
+
+Demo: Demo.o
+	$(LAMAC) -64 -I . Demo.lama
+
+Demo.o: Examples.o TList.o
+
 %.o: %.lama
 	$(LAMAC) -64 -I . -c $<
 

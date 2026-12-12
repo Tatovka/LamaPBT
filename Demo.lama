@@ -1,0 +1,29 @@
+import Arb_Atributes;
+import GenState;
+import Examples;
+import TList;
+
+var tGen = Ready (fixGen (tListShape));
+var pairGen = lift (Pair (
+  Attr ("tListLength", 2, tGen),
+  Attr ("tListLength", 5, tGen)
+));
+
+
+case pairGen (defaultState ()) of
+  [_, Pair (left, right)] ->
+    printf ("left  (2): %s\n", left.string);
+    printf ("right (5): %s\n", right.string);
+
+    if checkConcat (concatSmart, left, right) then
+      printf ("concatSmart: OK\n")
+    else
+      failure ("concatSmart failed\n")
+    fi;
+
+    if checkConcat (concatDumb, left, right) then
+      printf ("concatDumb: OK\n")
+    else
+      failure ("concatDumb failed\n")
+    fi
+esac
