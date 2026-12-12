@@ -155,6 +155,52 @@ case gen (defaultState ()) of
       | Some (_) -> failure ("namedVar: varName leaked into outer state\n")
       esac
     fi
-esac
-)
+esac;
 
+printf("\n\n\n")
+);
+
+
+
+
+-- test tList
+(
+fun checkedSize (t) {
+  fun joinSizes (left, right, middleSize) {
+    var l = checkedSize (left), r = checkedSize (right);
+
+    if l != r then
+      failure ("tList: children have different sizes\n")
+    else
+      l + middleSize + r
+    fi
+  }
+
+
+  case t of
+    Nil                     -> 0
+    | Even (left, right)    -> joinSizes (left, right, 0)
+    | Odd (left, _, right)  -> joinSizes (left, right, 1)
+  esac
+}
+
+
+var tListGen = fixGen (tListShape);
+for var n = 0;, n <= 32, n := n + 1 do
+  var gen = lift (Attr ("tListLength", n, Ready (tListGen)));
+
+  case gen (defaultState ()) of
+    [st, t] ->
+      if checkedSize (t) != n then
+        failure ("tList: wrong total size\n")
+      else
+        case findMap (st, "tListLength") of
+          None -> skip
+          | Some (_) -> failure ("tListLength leaked into outer state\n")
+        esac
+      fi
+  esac
+od;
+
+printf ("tList OK: sizes 0..32\n")
+)

@@ -1,4 +1,5 @@
 import Arb_Atributes;
+import GenState;
 
 public fun treeShape (self) {
   Rec (
@@ -46,3 +47,23 @@ public fun unsatShape (t, u) {
   )
 }
 
+
+public fun tListShape (self) {
+  Ready (fun (st) {
+    var n = getAttr (st, "tListLength");
+
+    if n < 0 then
+      failure ("tListLength must be non-negative\n")
+    elif n == 0 then
+      [st, Nil]
+    else
+      var child = Attr ("tListLength", n / 2, self);
+
+      if n % 2 == 0 then
+        lift (Even (child, child)) (st)
+      else
+        lift (Odd (child, int, child)) (st)
+      fi
+    fi
+  })
+}
