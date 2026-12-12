@@ -1,0 +1,160 @@
+import Fun;
+import Collection;
+import GenState;
+import Arb_Atributes;
+import Examples;
+
+
+-- This is just a helper function to
+-- run a generator and print generated
+-- value
+fun test (g) {
+  case g (defaultState()) of
+    [_, value] -> printf ("%s\n", value.string)
+  esac
+}
+
+
+fun any (st) {
+  (lift $ Rec (
+    [Var (int), True, False],
+    [
+      Conj (any, any),
+      Disj (any, any),
+      Neg (any)
+    ]
+  )) (st)
+}
+
+fun tau (st) {
+  (lift $ Rec (
+    [True],
+    [
+      Neg (unsat),
+      Conj (tau, tau),
+      Disj (tau, any),
+      Disj (any, tau)
+    ]
+  )) (st)
+}
+
+fun unsat (st) {
+  (lift $ Rec (
+    [False],
+    [
+      Neg (tau),
+      Conj (any, unsat),
+      Conj (unsat, any),
+      Disj (unsat, unsat)
+    ]
+  )) (st)
+}
+
+fun tree (st) {
+  (lift $ Rec (
+    [Leaf (int)],
+    [Node (tree, tree)]
+  )) (st)
+}
+
+(
+  var anyGen = fixGen (anyShape);
+  test (lift (RecBudget (2, Ready (anyGen))))
+);
+
+(
+  var gens = fix2 (tauShape, unsatShape);
+
+  var tauGen = lift (RecBudget (5, Ready (gens[0]))),
+      unsatGen = lift (RecBudget (5, Ready (gens[1])));
+  
+  for var i = 0;, i < 5, i := i + 1 do
+    printf ("\nPair %d\n", i + 1);
+
+    printf ("Unsat: ");
+    test (unsatGen);
+
+    printf ("Tautology: ");
+    test (tauGen)
+  od
+);
+
+
+(
+  var treeGen = fixGen (treeShape);
+
+  var g0 = lift (RecBudget (0, Ready (treeGen))),
+      g1 = lift (RecBudget (1, Ready (treeGen))),
+      g3 = lift (RecBudget (3, Ready (treeGen)));
+
+  case g0 (defaultState ()) of
+    [st, tree] -> printf ("TreeGen, budget 0: %s, осталось %d\n", tree.string, getAttr (st, "recBudget"))
+  esac;
+
+  case g1 (defaultState ()) of
+    [st, tree] -> printf ("TreeGen, budget 1: %s, осталось %d\n", tree.string, getAttr (st, "recBudget"))
+  esac;
+
+  case g3 (defaultState ()) of
+    [st, tree] -> printf ("TreeGen, budget 3: %s, осталось %d\n", tree.string, getAttr (st, "recBudget"))
+  esac;
+
+  
+  printf("\n\n")
+);
+
+
+(
+  var g = lift (RecBudget (5, Ready (tree)));
+  var result = g (defaultState());
+
+  case result of
+    [st, tree] -> printf ("Ready (tree), budget 5: %s, осталось %d\n", tree.string, getAttr (st, "recBudget"))
+  esac
+);
+
+
+(
+  var unsatGen = lift (RecBudget (5, Ready (unsat))),
+      tauGen = lift (RecBudget (5, Ready (tau)));
+
+  printf ("\nFormula generation, budget per formula: 5\n");
+
+  for var i = 0;, i < 1, i := i + 1 do
+    printf ("\nPair %d\n", i + 1);
+
+    printf ("Unsat: ");
+    test (unsatGen);
+
+    printf ("Tautology: ");
+    test (tauGen)
+  od
+);
+
+
+
+-- test st(implemetation with map)
+(
+fun namedVar (st) {
+  [st, Var (getAttr (st, "varName"))]
+}
+
+var gen = lift (Attr ("varName", "x", A (
+    Ready (namedVar),
+    Attr ("varName", "y", Ready (namedVar)),
+    Ready (namedVar)
+  )));
+
+case gen (defaultState ()) of
+  [st, value] ->
+    if compare (value, A (Var ("x"), Var ("y"), Var ("x"))) != 0 then
+      failure ("namedVar: unexpected variable names\n")
+    else
+      case findMap (st, "varName") of
+        None -> printf ("namedVar OK: %s\n", value.string)
+      | Some (_) -> failure ("namedVar: varName leaked into outer state\n")
+      esac
+    fi
+esac
+)
+

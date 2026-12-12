@@ -1,0 +1,48 @@
+import Arb_Atributes;
+
+public fun treeShape (self) {
+  Rec (
+    [Leaf (int)],
+    [Node (self, self)]
+  )
+}
+
+public fun anyShape (self) {
+  Rec (
+    [Var (int), True, False],
+    [
+      Conj (self, self),
+      Disj (self, self),
+      Neg (self)
+    ]
+  )
+}
+
+public fun tauShape (t, u) {
+  var a = Ready (fixGen (anyShape));
+
+  Rec (
+    [True],
+    [
+      Neg (u),
+      Conj (t, t),
+      Disj (t, a),
+      Disj (a, t)
+    ]
+  )
+}
+
+public fun unsatShape (t, u) {
+  var a = Ready (fixGen (anyShape));
+
+  Rec (
+    [False],
+    [
+      Neg (t),
+      Conj (a, u),
+      Conj (u, a),
+      Disj (u, u)
+    ]
+  )
+}
+

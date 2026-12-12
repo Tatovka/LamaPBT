@@ -1,0 +1,23 @@
+SHELL := /bin/bash
+
+FILES=$(wildcard *.lama)
+ALL=$(sort $(FILES:.lama=.o))
+LAMAC=lamac
+TARGET=Arb_Atributes
+
+all: $(ALL) target
+
+target: $(TARGET).o
+	$(LAMAC) -64 -I . $(TARGET).lama
+
+
+Arb_Atributes.o: GenState.o
+Examples.o: Arb_Atributes.o
+Tests.o: Examples.o
+
+%.o: %.lama
+	$(LAMAC) -64 -I . -c $<
+
+clean:
+	rm -Rf *.s *.o *.i *~
+
