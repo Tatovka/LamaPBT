@@ -1,0 +1,160 @@
+import GenState;
+import PaperExamples;
+import Arb_Atributes;
+
+-- example #1
+(
+fun badInput (st) {
+  [st, [3, 19, 18]]
+}
+
+fun hasExpectedCount (input) {
+  if input.length == 0 then
+    false
+  else
+    input[0] == input.length - 1
+  fi
+}
+
+case countedInput (defaultState ()) of
+  [_, input] ->
+    printf ("Input: %s\n", input.string);
+
+    if input.length == 0 then
+      failure ("countedInput: missing n\n")
+    else
+      var n = input[0], actual = input.length - 1;
+
+      printf ("Expected: %d, actual: %d\n", n, actual);
+
+      if hasExpectedCount (input) then
+        printf ("countedInput: OK\n")
+      else
+        failure ("countedInput: wrong number of elements\n")
+      fi
+    fi
+esac;
+
+checkN (100, countedInput, hasExpectedCount)
+-- checkN (100, badInput, hasExpectedCount)
+);
+
+-- example #2
+(
+  fun insert (x, xs) {
+    case xs of
+      {} -> {x}
+      | head : tail ->
+        if x <= head then x : xs
+        else head : insert (x, tail)
+        fi
+    esac
+  }
+
+  fun isOrdered (xs) {
+    case xs of
+      a : b : rest ->
+        if a <= b then isOrdered (b : rest) else false fi
+      | _ -> true
+    esac
+  }
+
+  fun insertKeepsOrder (input) {
+    case input of
+      InsertCase (x, xs) -> isOrdered (insert (x, xs))
+    esac
+  }
+
+  fun countOccurrences (x, xs) {
+    case xs of
+      {} -> 0
+    | head : tail ->
+        (if head == x then 1 else 0 fi) + countOccurrences (x, tail)
+    esac
+  }
+(**
+  fun insertAddsOne (input) {
+    case input of
+      InsertCase (x, xs) ->
+        countOccurrences (x, insert (x, xs)) == countOccurrences (x, xs) + 1
+    esac
+  }
+**)
+
+  fun brokenInsert (x, xs) {
+    case xs of
+      {} -> {x}
+      | head : tail ->
+        if x <= head then xs
+        else head : brokenInsert (x, tail)
+        fi
+    esac
+  }
+
+  fun addsOneOccurrence (insertFn, input) {
+    case input of
+      InsertCase (x, xs) -> countOccurrences (x, insertFn (x, xs)) == countOccurrences (x, xs) + 1
+    esac
+  }
+
+
+  var gen = lift (Sized (6, Range (-5, 5, Ready (orderedList))));
+
+  for var i = 1;, i <= 8, i := i + 1 do
+    case gen (defaultState ()) of
+      [_, xs] ->
+        case xs of
+          {} -> printf ("%d: {}\n", i)
+        | _ -> printf ("%d: %s\n", i, xs.string)
+        esac
+    esac
+  od;
+
+  gen := lift (Sized (6, Range (-5, 5, InsertCase (int, Ready (orderedList)))));
+  printf ("insert(2, {-3, 4, 4, 5}) = %s\n", insert (2, {-3, 4, 4, 5}).string);
+  checkN (100, gen, insertKeepsOrder);
+
+  printf ("insert: ");
+  checkN (100, gen, fun (input) { addsOneOccurrence (insert, input) })
+
+  --printf ("brokenInsert: ");
+  --checkN (100, gen, fun (input) { addsOneOccurrence (brokenInsert, input) })
+);
+
+-- example #3 (QuickCheck: пара целых чисел)
+(
+  for var i = 1;, i <= 5, i := i + 1 do
+    case intPair (defaultState ()) of
+      [_, pair] -> printf ("%d: %s\n", i, pair.string)
+    esac
+  od
+);
+
+-- example #4 
+(
+  fun listLength (xs) {
+    case xs of
+      {} -> 0
+    | _ : tail -> 1 + listLength (tail)
+    esac
+  }
+
+  fun showMean (weight, maxSize, runs) {
+    var gen = lift (Sized (maxSize, Attr ("listContinueWeight", weight, Ready (weightedList)))),
+        total = 0,
+        scaled = 0;
+
+    for var i = 0;, i < runs, i := i + 1 do
+      case gen (defaultState ()) of
+        [_, xs] -> total := total + listLength (xs)
+      esac
+    od;
+
+    -- Средняя длина в сотых, с округлением
+    scaled := (total * 100 + runs / 2) / runs;
+    printf ("weight=%d, size=%d, runs=%d, mean=%d.%02d\n", weight, maxSize, runs, scaled / 100, scaled % 100)
+  }
+
+  showMean (1, 20, 10000);
+  showMean (4, 20, 10000)
+)

@@ -1,0 +1,92 @@
+import GenState;
+import Arb_Atributes;
+import Array;
+import Random;
+
+-- example #1
+fun inputNumbers (st) {
+  var n = getAttr (st, "inputCount"),
+      numbers = makeArray (n),
+      currentState = st;
+
+  for var i = 0;, i < n, i := i + 1 do
+    case int (currentState) of
+      [nextState, value] ->
+        numbers[i] := value;
+        currentState := nextState
+    esac
+  od;
+
+  [currentState, numbers]
+}
+
+public fun countedInput (st) {
+  let chooseCount = lift (Range (0, 10, int)) in
+  case chooseCount (st) of
+    [afterCount, n] ->
+      let tailGen = lift (Attr ("inputCount", n, Ready (inputNumbers))) in
+      case tailGen (afterCount) of
+        [afterTail, numbers] ->
+          var input = initArray (n + 1, fun (i) {
+            if i == 0 then n else numbers[i - 1] fi
+          });
+          [afterTail, input]
+      esac
+  esac
+}
+
+
+-- example #2
+public fun orderedList (st) {
+  fun build (remaining, currentState) {
+    if remaining == 0 then
+      [currentState, {}]
+    else
+      case int (currentState) of
+        [afterHead, head] ->
+          let [_, hi] = getAttr (afterHead, "range") in
+          let tailGen = lift (Range (head, hi, Ready (
+            fun (tailState) { build (remaining - 1, tailState) }
+          ))) in
+          case tailGen (afterHead) of
+            [afterTail, tail] -> [afterTail, head : tail]
+          esac
+      esac
+    fi
+  }
+
+  var maxSize = getAttr (st, "size");
+  build (random (maxSize + 1), st)
+}
+
+-- example #3
+public fun intPair (st) {
+  (lift (Range (-20, 20, Pair (int, int)))) (st)
+}
+
+-- example #4.1 (QuickCheck: равновероятно продолжить или остановить список)
+public fun fairList (st) {
+  (lift (list (int))) (st)
+}
+
+-- example #4.2 (QuickCheck: продолжить в listContinueWeight раз вероятнее, чем остановить список)
+public fun weightedList (st) {
+  var weight = getAttr (st, "listContinueWeight");
+
+  fun build (remaining, currentState) {
+    if remaining == 0 then
+      [currentState, {}]
+    elif random (weight + 1) == 0 then
+      [currentState, {}]
+    else
+      case int (currentState) of
+        [nextState, value] ->
+          case build (remaining - 1, nextState) of
+            [finalState, tail] -> [finalState, value : tail]
+          esac
+      esac
+    fi
+  }
+
+  build (getAttr (st, "size"), st)
+}

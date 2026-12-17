@@ -201,3 +201,23 @@ public fun fix2(firstShape, secondShape) {
 
   gens
 }
+
+
+-- check property N times
+public fun checkN (runs, gen, property) {
+  if runs < 0 then
+    failure ("checkN: negative run count\n")
+  fi;
+
+  for var i = 0;, i < runs, i := i + 1 do
+    case gen (defaultState ()) of
+      [_, value] ->
+        if property (value) == false then
+          printf ("Failed on run %d: %s\n", i + 1, value.string);
+          failure ("checkN: property failed\n")
+        fi
+    esac
+  od;
+
+  printf ("OK: %d tests passed\n", runs)
+}
