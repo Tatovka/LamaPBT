@@ -1,6 +1,7 @@
 import GenState;
 import PaperExamples;
 import Arb_Atributes;
+import List;
 
 -- example #1
 (
@@ -121,11 +122,21 @@ checkN (100, countedInput, hasExpectedCount)
   --checkN (100, gen, fun (input) { addsOneOccurrence (brokenInsert, input) })
 );
 
--- example #3 (QuickCheck: пара целых чисел)
+-- example #3.1 (QuickCheck: пара целых чисел)
 (
   for var i = 1;, i <= 5, i := i + 1 do
     case intPair (defaultState ()) of
       [_, pair] -> printf ("%d: %s\n", i, pair.string)
+    esac
+  od
+);
+
+-- example #3.2 
+(
+  printf ("Colours:\n");
+  for var i = 1;, i <= 5, i := i + 1 do
+    case colour (defaultState ()) of
+      [_, value] -> printf ("  %d: %s\n", i, value.string)
     esac
   od
 );
@@ -157,4 +168,122 @@ checkN (100, countedInput, hasExpectedCount)
 
   showMean (1, 20, 10000);
   showMean (4, 20, 10000)
+);
+
+-- example #5
+(
+  fun showTrees (size) {
+    var gen = lift (Sized (size, Ready (paperTree)));
+
+    printf ("Size = %d\n", size);
+    for var i = 1;, i <= 3, i := i + 1 do
+      case gen (defaultState ()) of
+        [_, tree] -> printf ("  %d: %s\n", i, tree.string)
+      esac
+    od
+  }
+
+  showTrees (0);
+  showTrees (2);
+  showTrees (4)
+);
+
+(
+  fun treeDepth (tree) {
+    case tree of
+      Leaf (_) -> 0
+      | Node (left, right) ->
+        var leftDepth = treeDepth (left),
+            rightDepth = treeDepth (right);
+        if leftDepth >= rightDepth then 1 + leftDepth
+        else 1 + rightDepth
+        fi
+    esac
+  }
+
+  fun checkDepth (size, limit) {
+    var gen = lift (Sized (size, Ready (paperTree)));
+    printf ("Size = %d, max depth = %d: ", size, limit);
+    checkN (100, gen, fun (tree) { treeDepth (tree) <= limit })
+  }
+
+  checkDepth (0, 0);
+  checkDepth (2, 2);
+  checkDepth (4, 3)
+);
+
+-- example #6
+(
+  fun revApp (input) {
+    case input of
+      Pair (xs, ys) -> compare (reverse (xs +++ ys), reverse (ys) +++ reverse (xs)) == 0
+    esac
+  }
+
+  fun wrongRevApp (input) {
+    case input of
+      Pair (xs, ys) -> compare (reverse (xs +++ ys), reverse (xs) +++ reverse (ys)) == 0
+    esac
+  }
+
+  printf ("revApp: ");
+  checkN (100, listPair, revApp)
+
+  --printf ("wrongRevApp: ");
+  --checkN (100, listPair, wrongRevApp)
+);
+
+-- example #7
+(
+  fun showFormulas (budget) {
+    var gen = lift (RecBudget (budget, Ready (propFormula)));
+
+    printf ("RecBudget = %d\n", budget);
+    for var i = 1;, i <= 5, i := i + 1 do
+      case gen (defaultState ()) of
+        [_, formula] -> printf ("  %d: %s — %s\n", i, formula.string, if satisfiable (formula) then "выполнима" else "невыполнима" fi)
+      esac
+    od
+  }
+
+  fun eval (formula, p, q, r) {
+    case formula of
+      Var (P) -> p
+      | Var (Q) -> q
+      | Var (R) -> r
+      | Not (sub) -> eval (sub, p, q, r) == false
+      | Or (left, right) ->
+        if eval (left, p, q, r) then true
+        else eval (right, p, q, r)
+        fi
+    esac
+  }
+
+  fun satisfiable (formula) {
+    var found = false;
+
+    for var p = 0;, p < 2, p := p + 1 do
+      for var q = 0;, q < 2, q := q + 1 do
+        for var r = 0;, r < 2, r := r + 1 do
+          if eval (formula, p, q, r) then
+            found := true
+          fi
+        od
+      od
+    od;
+
+    found
+  }
+  var formula;
+  
+
+  showFormulas (0);
+  showFormulas (3);
+
+  formula := Or (Not (Var (P)), Var (Q));
+  printf ("P=1, Q=0: %d\n", eval (formula, true, false, false));
+  printf ("P=0, Q=0: %d\n", eval (formula, false, false, false));
+
+  printf ("P: %d\n", satisfiable (Var (P)));
+  printf ("not (P or not P): %d\n", satisfiable (Not (Or (Var (P), Not (Var (P))))))
 )

@@ -59,9 +59,14 @@ public fun orderedList (st) {
   build (random (maxSize + 1), st)
 }
 
--- example #3
+-- example #3.1
 public fun intPair (st) {
   (lift (Range (-20, 20, Pair (int, int)))) (st)
+}
+
+-- example #3.2
+public fun colour (st) {
+  (lift ([Red, Blue, Green])) (st)
 }
 
 -- example #4.1 (QuickCheck: равновероятно продолжить или остановить список)
@@ -89,4 +94,35 @@ public fun weightedList (st) {
   }
 
   build (getAttr (st, "size"), st)
+}
+
+-- example #5
+public fun paperTree (st) {
+  var size = getAttr (st, "size");
+
+  if size == 0 then
+    (lift (Leaf (int))) (st)
+  elif random (5) == 0 then
+    (lift (Leaf (int))) (st)
+  else
+    let child = Sized (size / 2, Ready (paperTree)) in
+    (lift (Node (child, child))) (st)
+  fi
+}
+
+-- example #6
+public fun listPair (st) {
+  (lift (Attr ("listContinueWeight", 4, Pair (Ready (weightedList), Ready (weightedList))))) (st)
+}
+
+-- example #7
+fun propShape (self) {
+  Rec (
+    [Var ([P, Q, R])],
+    [Not (self), Or (self, self)]
+  )
+}
+
+public fun propFormula (st) {
+  (fixGen (propShape)) (st)
 }
