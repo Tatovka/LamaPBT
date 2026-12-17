@@ -3,44 +3,59 @@ import PaperExamples;
 import Arb_Atributes;
 import List;
 
+fun beginSection (title) {
+  printf ("================================================================\n");
+  printf ("%s\n", title);
+  printf ("----------------------------------------------------------------\n")
+}
+
+fun endSection () {
+  printf ("================================================================\n\n\n")
+}
+
+
 -- example #1
+beginSection ("1. Ввод с заголовком: n и ровно n чисел");
 (
-fun badInput (st) {
-  [st, [3, 19, 18]]
-}
+  fun badInput (st) {
+    [st, [3, 19, 18]]
+  }
 
-fun hasExpectedCount (input) {
-  if input.length == 0 then
-    false
-  else
-    input[0] == input.length - 1
-  fi
-}
-
-case countedInput (defaultState ()) of
-  [_, input] ->
-    printf ("Input: %s\n", input.string);
-
+  fun hasExpectedCount (input) {
     if input.length == 0 then
-      failure ("countedInput: missing n\n")
+      false
     else
-      var n = input[0], actual = input.length - 1;
-
-      printf ("Expected: %d, actual: %d\n", n, actual);
-
-      if hasExpectedCount (input) then
-        printf ("countedInput: OK\n")
-      else
-        failure ("countedInput: wrong number of elements\n")
-      fi
+      input[0] == input.length - 1
     fi
-esac;
+  }
 
-checkN (100, countedInput, hasExpectedCount)
--- checkN (100, badInput, hasExpectedCount)
+  case countedInput (defaultState ()) of
+    [_, input] ->
+      printf ("Input: %s\n", input.string);
+
+      if input.length == 0 then
+        failure ("countedInput: missing n\n")
+      else
+        var n = input[0], actual = input.length - 1;
+
+        printf ("Expected: %d, actual: %d\n", n, actual);
+
+        if hasExpectedCount (input) then
+          printf ("countedInput: OK\n")
+        else
+          failure ("countedInput: wrong number of elements\n")
+        fi
+      fi
+  esac;
+
+  printf ("После заголовка идут ровно n чисел: ");
+  checkN (100, countedInput, hasExpectedCount)
+  -- checkN (100, badInput, hasExpectedCount)
 );
+endSection ();
 
 -- example #2
+beginSection ("2. Вставка числа в упорядоченный список");
 (
   fun insert (x, xs) {
     case xs of
@@ -98,7 +113,6 @@ checkN (100, countedInput, hasExpectedCount)
     esac
   }
 
-
   var gen = lift (Sized (6, Range (-5, 5, Ready (orderedList))));
 
   for var i = 1;, i <= 8, i := i + 1 do
@@ -113,16 +127,20 @@ checkN (100, countedInput, hasExpectedCount)
 
   gen := lift (Sized (6, Range (-5, 5, InsertCase (int, Ready (orderedList)))));
   printf ("insert(2, {-3, 4, 4, 5}) = %s\n", insert (2, {-3, 4, 4, 5}).string);
+
+  printf ("После вставки список упорядочен: ");
   checkN (100, gen, insertKeepsOrder);
 
-  printf ("insert: ");
+  printf ("После вставки вхождений x стало на одно больше: ");
   checkN (100, gen, fun (input) { addsOneOccurrence (insert, input) })
 
   --printf ("brokenInsert: ");
   --checkN (100, gen, fun (input) { addsOneOccurrence (brokenInsert, input) })
 );
+endSection ();
 
 -- example #3.1 (QuickCheck: пара целых чисел)
+beginSection ("3.1. Генерация пары целых чисел");
 (
   for var i = 1;, i <= 5, i := i + 1 do
     case intPair (defaultState ()) of
@@ -130,8 +148,10 @@ checkN (100, countedInput, hasExpectedCount)
     esac
   od
 );
+endSection ();
 
--- example #3.2 
+-- example #3.2
+beginSection ("3.2. Случайный выбор цвета");
 (
   printf ("Colours:\n");
   for var i = 1;, i <= 5, i := i + 1 do
@@ -140,8 +160,10 @@ checkN (100, countedInput, hasExpectedCount)
     esac
   od
 );
+endSection ();
 
--- example #4 
+-- example #4
+beginSection ("4. Как вес продолжения влияет на среднюю длину списка");
 (
   fun listLength (xs) {
     case xs of
@@ -169,8 +191,10 @@ checkN (100, countedInput, hasExpectedCount)
   showMean (1, 20, 10000);
   showMean (4, 20, 10000)
 );
+endSection ();
 
 -- example #5
+beginSection ("5.1. Бинарные деревья при разных Size");
 (
   fun showTrees (size) {
     var gen = lift (Sized (size, Ready (paperTree)));
@@ -187,7 +211,9 @@ checkN (100, countedInput, hasExpectedCount)
   showTrees (2);
   showTrees (4)
 );
+endSection ();
 
+beginSection ("5.2. Проверка максимальной глубины дерева");
 (
   fun treeDepth (tree) {
     case tree of
@@ -203,7 +229,7 @@ checkN (100, countedInput, hasExpectedCount)
 
   fun checkDepth (size, limit) {
     var gen = lift (Sized (size, Ready (paperTree)));
-    printf ("Size = %d, max depth = %d: ", size, limit);
+    printf ("При Size = %d глубина не превышает %d: ", size, limit);
     checkN (100, gen, fun (tree) { treeDepth (tree) <= limit })
   }
 
@@ -211,8 +237,10 @@ checkN (100, countedInput, hasExpectedCount)
   checkDepth (2, 2);
   checkDepth (4, 3)
 );
+endSection ();
 
 -- example #6
+beginSection ("6. Разворот склейки двух списков");
 (
   fun revApp (input) {
     case input of
@@ -226,14 +254,16 @@ checkN (100, countedInput, hasExpectedCount)
     esac
   }
 
-  printf ("revApp: ");
+  printf ("reverse(xs +++ ys) = reverse(ys) +++ reverse(xs): ");
   checkN (100, listPair, revApp)
 
   --printf ("wrongRevApp: ");
   --checkN (100, listPair, wrongRevApp)
 );
+endSection ();
 
 -- example #7
+beginSection ("7. Генерация формул и проверка выполнимости");
 (
   fun showFormulas (budget) {
     var gen = lift (RecBudget (budget, Ready (propFormula)));
@@ -274,16 +304,19 @@ checkN (100, countedInput, hasExpectedCount)
 
     found
   }
+
   var formula;
-  
 
   showFormulas (0);
   showFormulas (3);
 
   formula := Or (Not (Var (P)), Var (Q));
+  printf ("\nЗначение формулы %s при заданных P и Q:\n", formula.string);
   printf ("P=1, Q=0: %d\n", eval (formula, true, false, false));
   printf ("P=0, Q=0: %d\n", eval (formula, false, false, false));
 
+  printf ("\nВыполнимость (1 = да, 0 = нет):\n");
   printf ("P: %d\n", satisfiable (Var (P)));
   printf ("not (P or not P): %d\n", satisfiable (Not (Or (Var (P), Not (Var (P))))))
-)
+);
+endSection ()
