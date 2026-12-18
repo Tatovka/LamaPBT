@@ -7,7 +7,7 @@ TARGET=Recursive
 
 all: $(ALL) target
 
-target: $(TARGET).o Utils.o
+target: $(TARGET).o Utils.o Recursive.o GenState.o
 	$(LAMAC) -I . $(TARGET).lama
 
 

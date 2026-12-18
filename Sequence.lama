@@ -27,6 +27,11 @@ public fun mkSeq1(x, tail) {
     [x, tail]
 }
 
+public fun toSeq(x, tailF) {
+    [x, tailF(x)]
+}
+
+
 public fun mkSeq(tail) {
     tail()
 }
@@ -38,11 +43,20 @@ public fun idSeq(x) {
 public fun mapSeq(f, seq) {
     [f (seq.value), fun () { mapSeq(f, seq.step) }]
 }
+public fun seqLift(f) {
+    fun (seq) {
+        mapSeq(f, seq)
+    }
+}
 
 public fun mapTail(f, [x, tail]) {
     [x, fun () { mapSeq(f, tail()) }]
 }
 
-public fun zipSequence(xs) { -- [sequence a] -> sequence [a]
-    [mapArray(value, xs), fun () { mapArray(step, xs).zipSequence } ]
+public fun zipSequence(xs) { --S(sequence a_1, sequence a_2,... sequence a_n) -> sequence S(a_1, a_2, ..., a_n)
+    [mapCollection(value, xs), fun () { mapCollection(step, xs).zipSequence } ]
+}
+
+public fun traverseSequence(xs) { -- {sequence a} -> sequence {a}
+    [map(value, xs), fun () { map(step, xs).traverseSequence } ]
 }

@@ -7,6 +7,8 @@ import STM;
 import Collection;
 import Utils;
 import Recursive;
+import GenState;
+import Sequence;
 
 -- This is just a helper function to
 -- run a generator and print generated
@@ -19,7 +21,16 @@ public fun testN (g, n) {
   var i = 0;
   for i := 0, i < n, i := i + 1 do
     let [st, v] = g(0) in  
-    printf ("%d res: %s final state: %s\n", i, v.string, st.string)
+    printf ("%d res: %s \nshrinked: %s\n\n", i + 1, v.value.string, v.step.value.string)
+  od
+}
+
+public fun testNState (g, n, st0) {
+  var i = 0;
+  for i := 0, i < n, i := i + 1 do
+    -- printf("test %s\n", st0.string);
+    let [st, v] = g(st0) in  
+    printf ("%d res: %s\nshrinked: %s\n\n", i + 1, v.value.string, v.step.value.string)
   od
 }
 
@@ -28,7 +39,7 @@ public fun testN (g, n) {
 -----------------------------------------
 
 var testn = 1;
-var shouldTest = 0;
+var shouldTest = 1;
 if shouldTest then
 -- Constants generate themselves:
 testN (lift $ "a", testn);
@@ -43,8 +54,8 @@ testN (lift $ [1, "abc", 'a'], testn);
 testN (lift $ 1 ?? "abc" ?? 'a', testn);
 
 -- Primitive generators work as intended:
-test (lift $ int);
-test (lift $ stri);
+testN (lift $ int, testn);
+testN (lift $ stri, testn);
 
 -- Array generator as well:
 -- array of constants:
@@ -52,33 +63,34 @@ test (lift $ stri);
 
 -- array of random integers (or strings):
 testN (lift $ arr (int), testn);
-test (lift $ arr (stri));
+testN (lift $ arr (stri), testn);
 
 -- S-expression generators:
 -- just a constant..
-test (lift $ A ("abc"));
+testN (lift $ A ("abc"), testn);
 
 -- .. or parameterized:
-test (lift $ A (int));
+testN (lift $ A (int), testn);
 
 -- Since lists just S-expressions
 -- under the hood this all
 -- works with lists as well:
-test (lift $ {1, 2, 3});
-test (lift $ {int, stri, "abc"});
+testN (lift $ {1, 2, 3}, testn);
+testN (lift $ {int, stri, "abc"}, testn);
 
 -- and don't forget a dedicated
 -- list generator
 testN (lift $ "abc":list(int), testn);
 
 -- Combining various generators:
-testN (lift $ [int, A(stri, int), arr(int)], testn);
+testN (lift $ [even, A(stri, int), arr(int)], testn);
 testN (lift $ int ?? A(stri, int) ?? arr(int), testn)
+-- printf("zipped Nil %s\n", (Nil.zipSequence).string)
 fi;
 
 
 ( --recursive generator of satisfyable boolean formulas
-    fun fresh (st) { let x = random(2) + st + 1 in [x, x] }
+    fun fresh (st) { let x = random(2) + st + 1 in [x, idSeq(x)] }
 
     -- Sat: in Conj constructor children's variable sets does not intersect, in Disj they may intersect (so it uses fork strategy)
     -- NotTauto — the other way around.
@@ -89,8 +101,8 @@ fi;
     ];
 
     var gen = liftRec $ schemeGrammar;
-    testN(gen(3), 0);
-    testN(gen(10), 0)
+    testN(gen(3), 1);
+    testN(gen(10), 5)
 );
 
 (
@@ -100,13 +112,34 @@ fi;
 );
 
 (
+    fun copy(s) {
+      Copy (s)
+    } 
+
+    fun paste(st) {
+      -- printf("trying to paste %s\n", st.string);
+      getAttr(st, "copied") (st)
+    } 
+
+    fun push(s) {
+      Push (s)
+    } 
+    fun sub(x, j) {
+      Sub(j, x)
+    } 
+
+    fun pop(st) {
+      let x : stack = getAttr(st, "stack") in
+        let st' = addMap(st, "stack", stack) in x (st')
+    } 
+
     var leaf = lift $ int ?? stri ?? 67 ?? "ABOBA"; 
+    
     var oddEvenGrammar = [
-        R(1) ?? R(2),
-        Cons(leaf, R(2)),
-        Nil ?? Even(R(1), R(1)) ?? Even(R(2), R(2))
+        Odd(Nil, leaf, Nil) ?? Odd(R(1).push, leaf, pop) ?? Odd(R(0).push.sub(0), leaf, pop.sub(0)),
+        Nil ?? Even(R(0).push, pop) ?? Even(R(1).push.sub(1), pop.sub(1))
     ];
     var gen = liftRec $ oddEvenGrammar;
-
-    testN(gen(10), 5)
+    
+    testNState(gen(5), 0, defaultState())
 )

@@ -114,10 +114,14 @@ public fun forkSt (xs, fold) {
     }
 }
 
-public fun chainSTArray(xs) {
-  fun (st) {
-    let ys = mapCollection (fun (x) { let [st2, y] = x(st) in st := st2; y}, xs) in
-      [st, ys]
+public fun chainSTArray (xs) {            -- xs: массив или S-выражение действий st -> [st', y]
+  fun (st0) {
+    var st = st0;
+    var ys = clone (xs);                  -- поверхностная копия сохраняет форму и тег
+    for var i; i := 0, i < xs.length, i := i + 1 do
+      let [st2, y] = xs[i] (st) in (st := st2; ys[i] := y)
+    od;
+    [st, ys]
   }
 }
 

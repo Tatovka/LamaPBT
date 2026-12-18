@@ -6,6 +6,8 @@ import Ref;
 import STM;
 import Collection;
 import Utils;
+import GenState;
+import Sequence;
 
 fun extractEither (v) {
   case v of
@@ -25,33 +27,54 @@ public infixl ?? after : (a, b) {
 -- where M is a map from key to a state data
 
 -- Primitive generators:
+public fun emptyShrink () { [None, emptyShrink] }
+
 -- integer:
-public fun int (st) {
-  [st, random (50)]
+fun intShrink(x) {
+    fun () {
+        oneof([
+            [x / 2, intShrink(x / 2)], 
+            [x / 5, intShrink(x / 5)], 
+            [x / 10, intShrink(x / 10)]
+        ])
+    }
 }
 
+public fun int (st) {
+  let v = random (50) in [st, v.toSeq(intShrink)]
+}
+
+public even = int => seqLift(fun (x) { 2 * x });
+
 -- string:
+fun strShrink(s) {
+  fun () {
+    let [sL, sR] = [substring(s, 0, s.length / 2), substring(s, s.length / 2, s.length - s.length / 2)] in
+    oneof([sL.toSeq(strShrink), sR.toSeq(strShrink)])
+  }
+}
+
 public fun stri (st) {
-  [st, randomString (5)]
+  let v = randomString (5) in [st, v.toSeq(strShrink)]
 }
 
 -- Parameterized generators:
 
 -- lists of "elem":
 public fun list (elem){
-  fun (st) {[
-      st,
+  fun (st) {
+      (lift $
       if random(2) == 1
       then {}
       else elem : list (elem)
-      fi
-  ]}
+      fi) (st)
+  }
 }
 
 -- arrays of "elem":
 public fun arr (elem) {
   fun (st) {
-    [st, initArray(random (5) + 1, fun (_) { elem })]
+    (lift $ initArray(random (5) + 1, fun (_) { elem }))(st)
   }
 }
 
@@ -83,15 +106,39 @@ public fun filtered (gen, p) {
   }
 }
 
+fun forkSTArray (f) {                                -- f сливает состояния потомков
+  fun (gens) { fun (st) {
+    var ys = clone (gens);                           -- сохраняет тег
+    var acc = st;
+    for var i; i := 0, i < gens.length, i := i + 1 do
+      let [st2, y] = gens[i] (st) in
+        (ys[i] := y; acc := if i == 0 then st2 else f (acc, st2) fi)
+    od;
+    [acc, ys]
+  } }
+}
+
 --use fork startegy for this array or S-expr, 
 --this means each inner element is evaluated independently and then all states are combined by foldl1 using f
-public fun forkedWith(s, f) {
-  Fork(s, f)
+public fun forkedWith (s, f) {
+  case s of Wrap (xs, _, c) -> Wrap (xs, Some (forkSTArray (f)), c)
+          | _               -> Wrap (s, Some (forkSTArray (f)), None) esac
 }
+public fun shrunkWith (s, comb) {
+  case s of Wrap (xs, r, _) -> Wrap (xs, r, Some (comb))
+          | _               -> Wrap (s, None, Some (comb)) esac
+}
+
+public fun bind(x, f) {
+  Bind(x, f)
+} 
+public fun thenMap(x, f) {
+  x.bind(fun (y) { returnST $ f (y) })
+} 
+
 
 -- Tricky part: a function which lifts a non-generator
 -- value into a generator
-
 public fun lift (proto) {
 
   -- This function lifts an array of
@@ -116,50 +163,50 @@ public fun lift (proto) {
   case proto of
   -- We lift every element of closure
   -- into a generator
-    -- #fun -> liftA (proto, 1) |
-    #fun -> fun (st) { 
-      let [st', x] = proto(st) in
-        lift (x) (st') 
-    }
+
+    #fun -> proto
   
     | Pure (f) -> returnST $ f
+
     -- Either generator samples randomly from one the generators in xs array
     | Either (xs) -> let lifted = liftA (xs, 0) in
       fun (st) {
         lifted[random (lifted.length)](st)
       }
-    | Fork (xs, f) -> let lifted = liftA (xs, 0) in
+
+    | Wrap (xs, r, c) ->
+      let lifted = liftA (xs, 0) in
+      let runF  = case r of Some (h) -> h | _ -> chainSTArray esac in
+      let combF = case c of Some (h) -> h | _ -> zipSequence esac in
+        runF (lifted) => combF
+    | Copy (s) -> let lifted = lift $ s in
       fun (st) {
-        let ys = mapCollection(fun (x) { x (st) }, lifted) in
-          [foldlArray1(f, mapArray(fun (x) { x[0] }, ys)), mapCollection(fun (x) { x[1] }, ys)]
-      }
-      
-  -- We treat an array of values as
-  -- a generator from which
-  -- we should sample their algebraic multiplication. We lift
-  -- the array into an array of generators
-  -- and chain them
-    | #array -> let lifted = liftA (proto, 0) in chainSTArray(lifted)
-  -- We treat S-expression as a generator of
-  -- S-expression. Thus we lift all its
-  -- arguments into generators and
-  -- return a generator which calls
-  -- all these generators in order to
-  -- construct corresponding value
-    | #sexp  -> let lifted = liftA (proto, 0) in
-      fun (st) {    
-        let s = clone (lifted) in
-        let arrST = initArray(s.length, fun (i) { s[i] }).arrayList.chainST => listArray in 
-        let arr = arrST(st) in
-        for var i=0;, i<s.length, i:=i+1 do
-          s[i] := arr[1][i] 
-        od;
-        [arr[0], s]
-      }
+        st := addMap(st, "copied", lifted);
+        lifted(st)
+      } 
+
+    | Push (s) -> let lifted = lift $ s in
+      fun (st) {
+        let stack = getAttrOr(st, "stack", {}) in
+          st := addMap(st, "stack", lifted.clone : stack);
+          lifted(st)
+      } 
+
+    | Bind (s, f) -> let lifted = lift $ s in
+      lifted =>> f
+
+    | Apply (s, f) -> let lifted = lift $ s in
+      fun (st) {
+        f (st, lifted)
+      } 
+    | #array -> lift (Wrap (proto, None, None))
+    | #sexp  -> lift (Wrap (proto, None, None))
+    
+    
 
   -- We convert all other values into a
   -- constant generator
-    | _ -> returnST $ proto
+    | _ -> returnST $ idSeq (proto) 
 	     
   esac
 }
@@ -174,6 +221,7 @@ fun recCount (s) {
   }
   case s of
     R (_)   -> 1
+  | Sub (_, inner) -> recCount(inner)
   | Either (xs) -> foldlArray1(max, mapArray(recCount, xs))
   | #array -> recCountArray (s)
   | #sexp  -> recCountArray (s)
@@ -181,15 +229,20 @@ fun recCount (s) {
   esac
 }
 
-fun recEval (s, run, fs) {
+fun recEval (s, run, fs, id) {
   
     fun recEvalArray (proto) {
-      let evaluated = mapCollection(fun (x) { recEval(x, run, fs) }, proto) in  
+      let evaluated = mapCollection(fun (x) { recEval (x, run, fs, id) }, proto) in  
         chainSTArray(evaluated)
     }
-
+    -- printf("in recEval %s\n", s.string);
     case s of
-      R (i) -> fun (n:ns) { [ns, run(fs[i], n)] }
+      R (i) -> fun (n:ns) { 
+        -- printf("in recEval R %s\n", s.string);
+        let v = run(fs[i], n, i) in 
+        [ns, v]
+      }
+    | Sub (_, inner) -> recEval(inner, run, fs, id)
     | Either (xs) -> recEvalArray(xs) => fun (xs) { Either (xs) }
     | #array -> recEvalArray(s)
     | #sexp  -> recEvalArray(s)
@@ -197,21 +250,56 @@ fun recEval (s, run, fs) {
     esac
 }
 
+fun refId (f) { case f of R (j) -> j | Sub(j, _) -> j |_ -> 0 - 1 esac }
+
+fun isSub (sub, a, b) { size (filter (fun ([x, y]) { x == a && y == b }, sub)) > 0 }
+
+-- индексы полей, которые можно поднять на место узла типа id
+fun admissible (id, kinds, sub) {
+  var ok = {};
+  for var j; j := 0, j < kinds.length, j := j + 1 do
+    if kinds[j] >= 0 && (kinds[j] == id !! isSub (sub, kinds[j], id)) then ok := j : ok fi
+  od;
+  ok
+}
 
 public fun liftRec(fs) { -- -> fun (n) -> constr
-  fun run (f, n) {
+  fun run (f, n, id) {
+    -- printf("run %s\n", f.string);
     case f of 
       Either(inner) -> 
         var ks = initArray(inner.length, fun (i) { [i, recCount(inner[i])] });
         var possible = filter(fun ([i, k]) { k < n }, ks.arrayList).listArray;
-        let [idx, k] = oneof(possible) in recEval (inner[idx], run, fs) ((n - 1).split(k).arrayList)[1]
-      | _ -> recEval (f, run, fs) (initArray(recCount(f), fun (_) {n}).arrayList)[1]
+        let [idx, k] = oneof(possible) in 
+        let alt = inner[idx] in
+        let body = case alt of Wrap (xs, _, _) -> xs | _ -> alt esac in
+        let kinds = case body of #sexp -> initArray (body.length, fun (j) { refId (body[j]) }) | _ -> [] esac in
+        let adm = admissible (id, kinds, {[id, id]}) in                     -- вычислено один раз, до шринка
+        let [_, res] = recEval (body, run, fs, id) ((n - 1).split(k).arrayList) in 
+        -- printf("alt %s\nres %s\n\n", alt.string, res.string);
+        -- printf("adm %s\n", adm.string);
+        let shrinkF = fun (sRaw) {
+              let zipped = zipSequence(sRaw) in
+              [zipped.value, fun() { 
+                if random(2) == 0 !! size (adm) == 0
+                then zipped.step 
+                else sRaw[oneof (listArray (adm))] fi 
+              }]
+        } in
+        case body of
+          #sexp -> case alt of
+                    Wrap (_, r, c) -> Wrap (res, r, case c of None -> Some (shrinkF) | _ -> c esac)
+                  | _              -> Wrap (res, None, Some (shrinkF))
+                  esac
+        | _ -> res
+        esac
+      | _ -> recEval (f, run, fs, id) ((n - 1).split(recCount(f)).arrayList)[1]
     esac
   }
   
   fun (n) {
     fun (st) {
-      lift (run (fs[0], n)) $ st
+      lift (run (fs[0], n, 0)) $ st
     }
   }
 }
