@@ -8,6 +8,7 @@ import Collection;
 import Utils;
 import GenState;
 import Sequence;
+import Data;
 
 fun extractEither (v) {
   case v of
@@ -60,6 +61,28 @@ public fun stri (st) {
 
 -- Parameterized generators:
 
+fun arrayShrink (xs) {
+  fun () {
+    let [sL, sR] = [subarray(xs, 0, xs.length / 2), subarray(xs, xs.length / 2, xs.length - xs.length / 2)] in
+    oneof([xs.zipSequence, sL.toSeq(arrayShrink), sR.toSeq(arrayShrink)])
+  }
+}
+
+fun arrShrink (minLen) {
+  fun mk (kids) {
+    let m = kids.length in
+    -- printf("kids %s\n", kids.string);
+    [mapArray (value, kids), fun () {
+      var cs = {};
+      if m >= 1 && m / 2 >= minLen then cs := mk (subarray (kids, 0, m / 2)) : cs fi;
+      if m >= 2 && m - m / 2 >= minLen then cs := mk (subarray (kids, m / 2, m - m / 2)) : cs fi;
+      -- printf("cs %s\n", cs.string);
+      oneof (listArray (zipSequence(kids).step : cs))
+    }]
+  }
+  mk
+}
+
 -- lists of "elem":
 public fun list (elem){
   fun (st) {
@@ -74,7 +97,7 @@ public fun list (elem){
 -- arrays of "elem":
 public fun arr (elem) {
   fun (st) {
-    (lift $ initArray(random (5) + 1, fun (_) { elem }))(st)
+    (lift $ initArray(random (5) + 1, fun (_) { elem }).shrunkWith (arrShrink (1))) (st)
   }
 }
 
@@ -97,25 +120,13 @@ public fun filtered (gen, p) {
     let [st', x] = gen(st) in
     v := x;
     stRes = st';
-    while 1 - p(v) do
+    while p(v) == 0 do
       let [st', x] = gen(st) in
       v := x;
       stRes = st'
     od;
     [stRes, v]
   }
-}
-
-fun forkSTArray (f) {                                -- f сливает состояния потомков
-  fun (gens) { fun (st) {
-    var ys = clone (gens);                           -- сохраняет тег
-    var acc = st;
-    for var i; i := 0, i < gens.length, i := i + 1 do
-      let [st2, y] = gens[i] (st) in
-        (ys[i] := y; acc := if i == 0 then st2 else f (acc, st2) fi)
-    od;
-    [acc, ys]
-  } }
 }
 
 --use fork startegy for this array or S-expr, 
@@ -211,6 +222,18 @@ public fun lift (proto) {
   esac
 }
 
+fun hoistShrink(adm) {
+  fun (sRaw) {
+    let zipped = zipSequence(sRaw) in
+    -- printf("val %s adm %s\n", zipped.value.string, adm.string);
+    [zipped.value, fun() {
+      let option1 = hoistShrink(adm) $ mapCollection(step, sRaw) in 
+      if random(2) == 0 !! size (adm) == 0
+      then option1
+      else sRaw[oneof (listArray (adm))] fi 
+    }]
+  }
+}
 --recursive generators, user provides description of n constructors,
 --depth resource is automatically controlled while generation by counting recursive references in each constructor
 
@@ -265,7 +288,6 @@ fun admissible (id, kinds, sub) {
 
 public fun liftRec(fs) { -- -> fun (n) -> constr
   fun run (f, n, id) {
-    -- printf("run %s\n", f.string);
     case f of 
       Either(inner) -> 
         var ks = initArray(inner.length, fun (i) { [i, recCount(inner[i])] });
@@ -276,16 +298,7 @@ public fun liftRec(fs) { -- -> fun (n) -> constr
         let kinds = case body of #sexp -> initArray (body.length, fun (j) { refId (body[j]) }) | _ -> [] esac in
         let adm = admissible (id, kinds, {[id, id]}) in                     -- вычислено один раз, до шринка
         let [_, res] = recEval (body, run, fs, id) ((n - 1).split(k).arrayList) in 
-        -- printf("alt %s\nres %s\n\n", alt.string, res.string);
-        -- printf("adm %s\n", adm.string);
-        let shrinkF = fun (sRaw) {
-              let zipped = zipSequence(sRaw) in
-              [zipped.value, fun() { 
-                if random(2) == 0 !! size (adm) == 0
-                then zipped.step 
-                else sRaw[oneof (listArray (adm))] fi 
-              }]
-        } in
+        let shrinkF = hoistShrink(adm) in
         case body of
           #sexp -> case alt of
                     Wrap (_, r, c) -> Wrap (res, r, case c of None -> Some (shrinkF) | _ -> c esac)

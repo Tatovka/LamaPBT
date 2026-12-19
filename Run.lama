@@ -1,0 +1,32 @@
+import Utils;
+import GenState;
+import Sequence;
+import Data;
+
+--property (value) returns if test is succeed
+fun tryShrink(testSeq, property, cnt, d) {
+    var res = NF;
+    if d <= 0 then testSeq.value else
+        var i; for i := 0, i < cnt && res === NF, i := i + 1 do
+            var x = testSeq.step;
+            if property (x.value) == 0 then 
+                res := tryShrink(x, property, cnt, d - 1)
+            fi
+        od;
+        case res of NF -> testSeq.value | _ -> res esac
+    fi
+}
+
+public fun runTests(gen, property, cnt) {
+    var i; for i := 0, i < cnt, i := i + 1 do
+        -- printf("--- running test %d ---\n", i + 1);
+        let testSeq = gen () in 
+             if property(testSeq.value) then 
+            --  printf("succeed\n");
+             skip
+             else 
+                printf("failed at: %s\n", testSeq.value.string); 
+                printf("minimal countrexample: %s\n", tryShrink(testSeq, property, 15, 10).string ) 
+             fi
+    od
+}

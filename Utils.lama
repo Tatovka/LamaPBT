@@ -34,6 +34,10 @@ public fun oneofLazy(xs) {
     }   
 }
 
+public fun subarray(xs, start, len) {
+    initArray(len, fun (i) { xs [start + i] })
+}
+
 public fun pack(x) { [x] }
 
 -- {a -> b} -> {a} -> {b}
@@ -125,9 +129,21 @@ public fun chainSTArray (xs) {            -- xs: массив или S-выра�
   }
 }
 
-public fun forkStArray(arr, fold) {
-    forkSt (arr.arrayList, fold) => listArray
+public fun forkSTArray (f) {                                -- f сливает состояния потомков
+  fun (gens) { fun (st) {
+    var ys = clone (gens);                           -- сохраняет тег
+    var acc = st;
+    for var i; i := 0, i < gens.length, i := i + 1 do
+      let [st2, y] = gens[i] (st) in
+        (ys[i] := y; acc := if i == 0 then st2 else f (acc, st2) fi)
+    od;
+    [acc, ys]
+  } }
 }
+
+-- public fun forkStArray(arr, fold) {
+--     forkSt (arr.arrayList, fold) => listArray
+-- }
 
 
 public fun put (gen, k, v) {

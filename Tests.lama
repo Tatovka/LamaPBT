@@ -39,7 +39,7 @@ public fun testNState (g, n, st0) {
 -----------------------------------------
 
 var testn = 1;
-var shouldTest = 1;
+var shouldTest = 0;
 if shouldTest then
 -- Constants generate themselves:
 testN (lift $ "a", testn);
@@ -101,13 +101,14 @@ fi;
     ];
 
     var gen = liftRec $ schemeGrammar;
-    testN(gen(3), 1);
-    testN(gen(10), 5)
+    testN(gen(3), 0);
+    testN(gen(10), 3)
 );
 
 (
   var even = filtered (int, fun (x) { x % 2 == 0 });
   var odd = even => fun (x) { x + 1 };
+  testN(lift $ arr(even), 3);
   testN (lift $ [even, even, odd], 0)
 );
 

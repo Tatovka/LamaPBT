@@ -1,0 +1,134 @@
+import Random;
+import Fun;
+import Array;
+import List;
+import Ref;
+import STM;
+import Collection;
+import Utils;
+import Recursive;
+import GenState;
+import Sequence;
+import Run;
+import Data;
+fun mkGen (g, defaultState) {
+    fun () {
+        g(defaultState)[1]
+    }
+}
+(   
+    fun badReverse(xs) {
+        xs
+    }
+
+    fun prop_reverse_involution(reverseF) {
+        fun (xs) {
+            reverseF(reverseF(xs)) = xs
+        }
+    }
+
+    fun prop_reverse_concat(reverseF) {
+        fun ([xs, ys]) {
+            reverseF(xs.concatArrays(ys)) === reverseF(ys).concatArrays(reverseF(xs))
+        }
+    }   
+
+    var arrayGen = lift $ arr(int ?? stri ?? ABOBA(int, stri));
+    var pairGen = lift $ [arrayGen, arrayGen];
+
+    var testReverse = 0;
+    if testReverse == 1 then
+    runTests(mkGen(arrayGen, 0), prop_reverse_involution(badReverse), 3);
+    runTests(mkGen(pairGen, 0), prop_reverse_concat(badReverse), 3)
+    fi
+);
+(
+    fun inc(x) {
+        x + 1
+    }
+
+    fun square(x) {
+        x * x
+    }
+
+    fun badMap (f, xs) {
+        if xs.length == 0 then xs else [f(xs[0])] fi
+    }
+    fun badMap2 (f, xs) {
+        xs
+    }
+    fun prop_map_length(mapF) {
+        fun (xs) {
+            mapF(inc, xs).length == xs.length
+        }
+    }
+    fun prop_map_identity(mapF) {
+        fun (xs) {
+            mapF(fun(x) { x }, xs) = xs
+        }
+    }
+    fun prop_map_neq(mapF) {
+        fun (xs) {
+            mapF(inc, xs) !=
+                xs
+        }
+    }
+    fun prop_map_composition(mapF) {
+        fun (xs) {
+            mapF(square, mapF(inc, xs)) =
+                mapF(fun(x) { square(inc(x)) }, xs)
+        }
+    }
+
+    var sExprGen = lift $ ABOBA(int, stri, arr(int));
+    var arrayGen = lift $ arr(int ?? stri ?? ABOBA(int, stri));
+
+    var testMap = 0;
+    if testMap == 1 then
+    printf("\ntest length\n");
+    runTests(mkGen(arrayGen, 0), prop_map_length(badMap), 3);
+    printf("\ntest identity\n");
+    runTests(mkGen(sExprGen, 0), prop_map_identity(mapArray), 3);
+    printf("\ntest composition\n");
+    runTests(mkGen(arr(int), 0), prop_map_composition(badMap2), 3);
+    printf("\ntest neq\n");
+    runTests(mkGen(arr(int), 0), prop_map_neq(badMap2), 3)
+    fi
+);
+( --recursive generator of satisfyable boolean formulas
+    fun fresh (st) { let x = random(2) + st + 1 in [x, idSeq(x)] }
+
+    fun dneg(x) {
+        case x of Neg(Neg(y)) -> y | _ -> x esac
+    }
+    fun dnegShrink(raw) {
+        let zipped = zipSequence(raw) in
+        case raw of 
+            Neg(x) -> [zipped.value, fun() { if random(2) == 0 then mapSeq(dneg, zipped.step) else dnegShrink(Neg(x.step)) fi }] 
+            | _ -> zipped
+            esac
+    }
+    -- Sat: in Conj constructor children's variable sets does not intersect, in Disj they may intersect (so it uses fork strategy)
+    -- NotTauto — the other way around.
+    var schemeGrammar = [
+        Var (fresh) ?? Neg (R (1)).shrunkWith(dnegShrink) ?? Conj (R (0), R (0)) ?? Disj (R (0), R (2)).forkedWith(max),    -- 0: Sat
+        Var (fresh) ?? Neg (R (0)).shrunkWith(dnegShrink)  ?? Conj (R (1), R (2)).forkedWith(max) ?? Disj (R (1), R (1)),     -- 1: NotTauto
+        Var (fresh) ?? Neg (R (2)) ?? Conj (R (2), R (2)).forkedWith(max) ?? (Disj (R (2), R (2))).forkedWith(max) -- 2: Arbitary
+    ];
+
+    fun prop_scheme_fail_1() {
+        fun (xs) {
+            case xs of Conj(_, Neg(_)) -> 0 | _ -> 1 esac
+        }
+    }
+
+    var gen = liftRec $ schemeGrammar;
+    runTests(mkGen(gen(10), 0), prop_scheme_fail_1(), 25)
+);
+
+(
+  var even = int => (seqLift $ fun (x) {x * 2});
+  var odd = even => (seqLift $ fun (x) { x + 1 });
+  
+--   printf("array %s\n", (lift $ arr(even))(0)[1].value.string)
+)
