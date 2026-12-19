@@ -1,0 +1,77 @@
+import Collection;
+
+--- атрибуты через map
+public fun defaultState () {
+  var attrs = emptyMap (compare);
+
+  attrs := addMap (attrs, "size", 5);
+  attrs := addMap (attrs, "range", [0, 49]);
+  attrs := addMap (attrs, "recBudget", 20);
+
+  attrs
+}
+
+public fun getAttr (attrs, key) {
+  case findMap (attrs, key) of
+    Some (value) -> value
+    | None -> failure ("getAttr: unknown attribute\n")
+  esac
+}
+
+public fun getAttrOr (attrs, key, default) {
+  case findMap (attrs, key) of
+    Some (value) -> value
+    | None -> default
+  esac
+}
+
+public fun setAttr (st, key, value) {
+  addMap (removeMap (st, key), key, value)
+}
+
+
+public fun withAttr (key, value, gen) {
+  fun (st) {
+    var localState = addMap (st, key, value);
+
+    case gen (localState) of
+      [nextState, result] -> [removeMap (nextState, key), result]
+    esac
+  }
+}
+
+
+public fun withSize (limit, gen) {
+  if limit < 0 then
+    failure ("size must be non-negative\n")
+  else
+    withAttr ("size", limit, gen)
+  fi
+}
+
+public fun withRange (lo, hi, gen) {
+  if lo > hi then
+    failure ("range: lo must be <= hi\n")
+  else
+    withAttr ("range", [lo, hi], gen)
+  fi
+}
+
+public fun withRecBudget (limit, gen) {
+  if limit < 0 then
+    failure ("RecBudget: limit must be non-negative\n")
+  else
+    fun (st) {
+      var outerBudget = getAttr (st, "recBudget");
+      var allowed = if limit < outerBudget then limit else outerBudget fi;
+      var localState = setAttr (st, "recBudget", allowed);
+
+      case gen (localState) of
+        [nextState, value] ->
+          var remaining = getAttr (nextState, "recBudget");
+          var spent = allowed - remaining;
+          [setAttr (nextState, "recBudget", outerBudget - spent), value]
+      esac
+    }
+  fi
+}

@@ -141,4 +141,4 @@ fi;
     var gen = liftRec $ oddEvenGrammar;
     
     testNState(gen(5), 0, defaultState())
-);
+)
