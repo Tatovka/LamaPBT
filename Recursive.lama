@@ -71,12 +71,10 @@ fun arrayShrink (xs) {
 fun arrShrink (minLen) {
   fun mk (kids) {
     let m = kids.length in
-    -- printf("kids %s\n", kids.string);
     [mapArray (value, kids), fun () {
       var cs = {};
       if m >= 1 && m / 2 >= minLen then cs := mk (subarray (kids, 0, m / 2)) : cs fi;
       if m >= 2 && m - m / 2 >= minLen then cs := mk (subarray (kids, m / 2, m - m / 2)) : cs fi;
-      -- printf("cs %s\n", cs.string);
       oneof (listArray (zipSequence(kids).step : cs))
     }]
   }
@@ -258,10 +256,8 @@ fun recEval (s, run, fs, id) {
       let evaluated = mapCollection(fun (x) { recEval (x, run, fs, id) }, proto) in  
         chainSTArray(evaluated)
     }
-    -- printf("in recEval %s\n", s.string);
     case s of
       R (i) -> fun (n:ns) { 
-        -- printf("in recEval R %s\n", s.string);
         let v = run(fs[i], n, i) in 
         [ns, v]
       }
@@ -277,7 +273,6 @@ fun refId (f) { case f of R (j) -> j | Sub(j, _) -> j |_ -> 0 - 1 esac }
 
 fun isSub (sub, a, b) { size (filter (fun ([x, y]) { x == a && y == b }, sub)) > 0 }
 
--- индексы полей, которые можно поднять на место узла типа id
 fun admissible (id, kinds, sub) {
   var ok = {};
   for var j; j := 0, j < kinds.length, j := j + 1 do
@@ -296,7 +291,7 @@ public fun liftRec(fs) { -- -> fun (n) -> constr
         let alt = inner[idx] in
         let body = case alt of Wrap (xs, _, _) -> xs | _ -> alt esac in
         let kinds = case body of #sexp -> initArray (body.length, fun (j) { refId (body[j]) }) | _ -> [] esac in
-        let adm = admissible (id, kinds, {[id, id]}) in                     -- вычислено один раз, до шринка
+        let adm = admissible (id, kinds, {[id, id]}) in
         let [_, res] = recEval (body, run, fs, id) ((n - 1).split(k).arrayList) in 
         let shrinkF = hoistShrink(adm) in
         case body of

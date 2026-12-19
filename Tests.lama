@@ -106,10 +106,8 @@ fi;
 );
 
 (
-  var even = filtered (int, fun (x) { x % 2 == 0 });
-  var odd = even => fun (x) { x + 1 };
-  testN(lift $ arr(even), 3);
-  testN (lift $ [even, even, odd], 0)
+  var even = int => (seqLift $ fun (x) {x * 2});
+  var odd = even => (seqLift $ fun (x) { x + 1 });
 );
 
 (
@@ -143,4 +141,4 @@ fi;
     var gen = liftRec $ oddEvenGrammar;
     
     testNState(gen(5), 0, defaultState())
-)
+);

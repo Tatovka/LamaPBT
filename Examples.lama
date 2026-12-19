@@ -124,11 +124,4 @@ fun mkGen (g, defaultState) {
 
     var gen = liftRec $ schemeGrammar;
     runTests(mkGen(gen(10), 0), prop_scheme_fail_1(), 25)
-);
-
-(
-  var even = int => (seqLift $ fun (x) {x * 2});
-  var odd = even => (seqLift $ fun (x) { x + 1 });
-  
---   printf("array %s\n", (lift $ arr(even))(0)[1].value.string)
 )
